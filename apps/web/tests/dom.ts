@@ -6,7 +6,10 @@ import { setTimeout } from "node:timers/promises";
 
 export async function mount(t: TestContext, component: ReactNode) {
   const dom = new JSDOM('<div id="root"></div><div id="toast-container"></div>', { url: "http://localhost/", pretendToBeVisual: true });
-  // Geometry is the only browser capability JSDOM cannot implement.
+  // JSDOM omits layout measurements and media-query subscriptions used by Ant Design.
+  Object.defineProperty(dom.window, "matchMedia", { configurable: true, writable: true, value: (media: string) => ({
+    media, matches: false, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true,
+  }) });
   Object.defineProperties(dom.window.Range.prototype, {
     getClientRects: { configurable: true, value: () => [] },
     getBoundingClientRect: { configurable: true, value: () => new dom.window.DOMRect() },

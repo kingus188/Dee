@@ -129,7 +129,7 @@ export function AgentPicker({ snapshot, disabled, select, settings, bridge, save
         </div>
       </div>
       {<div className="agent-picker-reasoning" role="group" aria-label="思考强度"><header>思考强度</header>{(efforts.length ? ["", ...efforts] : []).map(effort => <button className="agent-picker-option" type="button" key={effort} disabled={disabled || saving || loading} aria-pressed={selectedEffort === effort} onClick={() => void update({ effort: effort || undefined })}><span>{effort || "Agent 默认"}</span>{selectedEffort === effort && <Icon name="check" />}</button>)}{!efforts.length && <p className="agent-picker-empty">{loading ? "正在读取…" : "暂无可选强度"}</p>}</div>}
-      <div className="agent-picker-footer"><span>{agentNames[current]}</span>{(current === "acp" || current === "omp") && <button type="button" disabled={disabled || saving} onClick={() => { close(); settings(); }}><Icon name="settings" />设置</button>}</div>
+      <div className="agent-picker-footer"><span>{agentNames[current]}</span><button type="button" disabled={disabled || saving} onClick={() => { close(); settings(); }}><Icon name="settings" />设置</button></div>
     </div>}
   </div>;
 }

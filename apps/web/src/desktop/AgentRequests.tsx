@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import type { AgentApproval, AgentApprovalAnswer, AgentActivity } from "@assistant/contracts";
+import type { AgentApproval, AgentApprovalAnswer } from "@assistant/contracts";
 
 function Request({ request, answer }: { request: AgentApproval; answer(input: AgentApprovalAnswer): Promise<void> }) {
   const [answers, setAnswers] = useState<Record<string, string>>({}), [pending, setPending] = useState(false), [error, setError] = useState("");
@@ -21,10 +21,9 @@ function Request({ request, answer }: { request: AgentApproval; answer(input: Ag
     <div className="desktop-agent-job-actions"><button className="header-button" type="submit" disabled={pending}>{request.questions ? "提交回答" : "允许本次"}</button><button className="header-button" type="button" disabled={pending} onClick={() => void respond(false)}>{request.questions ? "取消" : "拒绝"}</button></div>
   </form>;
 }
-export function AgentRequests({ approvals, activities, answer }: { approvals: AgentApproval[]; activities: AgentActivity[]; answer(input: AgentApprovalAnswer): Promise<void> }) {
-  if (!approvals.length && !activities.length) return null;
+export function AgentRequests({ approvals, answer }: { approvals: AgentApproval[]; answer(input: AgentApprovalAnswer): Promise<void> }) {
+  if (!approvals.length) return null;
   return <div className="desktop-agent-progress">
-    {activities.length > 0 && <details className="desktop-agent-activities"><summary>执行过程 · {activities.length}</summary>{activities.map(activity => <div key={activity.id} className="desktop-agent-activity"><span>{activity.title}</span><span>{activity.status === "running" ? "执行中" : activity.status === "done" ? "已完成" : "未完成"}</span>{activity.detail && <pre>{activity.detail}</pre>}</div>)}</details>}
     {approvals.map(request => <Request key={request.id} request={request} answer={answer} />)}
   </div>;
 }

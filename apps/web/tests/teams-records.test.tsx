@@ -31,9 +31,9 @@ test("真实记录内嵌在普通回复中，附件跟随消息，助手解释�
   assert.match(html,/<details class="teams-records-chat" open="">/);
   assert.doesNotMatch(html,/teams-records-summary/);
   assert.match(html,/assistant-bubble md[^]*模型对截图的分析/);
-  assert.match(html,/turn-activities/);
+  assert.match(html,/已完成.*1 次工具调用/);
   assert.ok(html.indexOf("teams-records-inline") < html.indexOf("assistant-bubble md"));
-  assert.ok(html.indexOf("assistant-bubble md") < html.indexOf("turn-activities"));
+  assert.ok(html.indexOf("模型对截图的分析") < html.indexOf("1 次工具调用"));
   assert.match(html,/后一句原话/);
 });
 

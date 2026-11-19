@@ -11,7 +11,7 @@ function execution(job: DesktopPeerJob): string {
   return { queued: "Queued", running: "Running", done: "Succeeded", failed: "Failed" }[job.status];
 }
 
-export function PeerJobs({ local }: { local: ReturnType<typeof useDesktopConversation> }) {
+export function PeerJobs({ local, view = "all" }: { local: ReturnType<typeof useDesktopConversation>; view?: "active" | "history" | "all" }) {
   const { snapshot, bridge, pending, action, pollError } = local;
   if (!snapshot || !bridge) return null;
   const jobs = snapshot.jobs.filter(job => job.source === snapshot.nodeId || (job.source === "server" && job.target === snapshot.nodeId));
@@ -49,7 +49,7 @@ export function PeerJobs({ local }: { local: ReturnType<typeof useDesktopConvers
       </details>
     </article>;
   };
-  return <>{jobs.filter(job => !ended(job)).map(renderJob)}
-    {completed.length > 0 && <details className="desktop-peer-history"><summary>Completed peer tasks ({completed.length})</summary>{completed.map(renderJob)}</details>}
-  </>;
+  if (view === "history") return completed.length > 0 && <details className="desktop-peer-history"><summary>协作记录 ({completed.length})</summary>{completed.map(renderJob)}</details>;
+  if (view === "active") return <>{jobs.filter(job => !ended(job)).map(renderJob)}</>;
+  return <>{jobs.map(renderJob)}</>;
 }

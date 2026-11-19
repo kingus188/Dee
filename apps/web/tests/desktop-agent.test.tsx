@@ -43,6 +43,37 @@ function bridge(state: DesktopAgentSnapshot): DesktopAgentBridge {
   };
 }
 
+test("外部执行过程和审批归入当前轮次，批准后保留展开状态并显示最终结果", async t => {
+  const state = snapshot(); state.agent = "claude"; state.busy = true;
+  state.messages = [{ id: "old", role: "user", text: "上一轮" }, { id: "old-answer", role: "assistant", text: "上一轮回复" }, { id: "current", role: "user", text: "核对工作记录" }];
+  state.external = { status: "waiting", progress: { requestId: "current", startedAt: "2026-11-19T00:00:00Z" }, activities: [{ id: "read", title: "读取工作记录", status: "running" }], approvals: [{ id: "approval", title: "允许读取工作记录", detail: "read 工作记录.md" }] };
+  const native = bridge(state);
+  const answer = t.mock.method(native, "answerApproval", async () => {
+    state.busy = false; state.external!.status = "done"; state.external!.approvals = []; state.external!.activities[0]!.status = "done";
+    state.messages.push({ id: "answer", role: "assistant", text: "工作记录已核对。" });
+  });
+  const { dom, render } = await mount(t);
+  Object.defineProperty(dom.window, "desktopAgent", { value: native }); await render(<DesktopAgent />);
+  // Exercise the browser-only module loading boundary after JSDOM is installed.
+  await act(async () => { await import("../dist/chat/ExecutionSteps.js"); });
+  const doc = dom.window.document, turn = doc.querySelector('[data-turn-id="3"]')!;
+  assert.equal(doc.querySelector('[data-turn-id="1"] .turn-execution'), null);
+  const flow = turn.querySelector(".turn-activities")!, header = flow.querySelector<HTMLElement>('[role="button"]')!;
+  assert.match(header.textContent!, /等待你确认/);
+  assert.ok(turn.querySelector('[aria-label="允许读取工作记录"]'));
+  assert.equal(doc.querySelectorAll("#message-history .execution-label").length, 1);
+  await act(async () => header.click());
+  await act(async () => turn.querySelector<HTMLButtonElement>('.desktop-agent-request button[type="submit"]')!.click());
+  assert.deepEqual(answer.mock.calls[0]!.arguments, [{ id: "approval", allow: true }]);
+  assert.equal(turn.querySelector(".turn-activities"), flow);
+  assert.equal(header.getAttribute("aria-expanded"), "true");
+  assert.match(header.textContent!, /已完成 · 1 次工具调用/);
+  assert.equal(turn.querySelector(".desktop-agent-request"), null);
+  const final = turn.querySelector(".assistant-bubble")!;
+  assert.equal(final.textContent?.trim(), "工作记录已核对。");
+  assert.ok(flow.compareDocumentPosition(final) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
 test("明确目标的外部会话可在忙时批准排队，不要求 Pi 配置且不切换当前对话", async t => {
   const state = snapshot(); state.agent = "codex"; state.busy = true; state.piConfigured = false;
   state.messages = [{ id: "source", role: "user", text: "当前来源对话" }];
@@ -62,21 +93,37 @@ test("明确目标的外部会话可在忙时批准排队，不要求 Pi 配置�
   assert.ok(!document.body.textContent!.includes("Approve Pi"));
 });
 
-test("历史协作任务折叠显示边界，已有消息保持显示", async t => {
+test("历史协作和执行设置不进入聊天正文，设置入口仍可查看结果", async t => {
   const state = snapshot(); state.agent = "omp";
+  state.capabilities = { nativeResume: "supported", approval: "provider-request", cancellation: "process-stop", historyTransfer: "text-only", rollback: false };
   state.messages = [{ id: "history", role: "user", text: "切换前的消息" }];
-  state.jobs = [{ id: "old", source: "server", target: state.nodeId, task: "历史委托内容", status: "done", createdAt: "now", updatedAt: "now" }];
+  state.jobs = [{ id: "old", source: "server", target: state.nodeId, task: "历史委托内容", result: "保留的任务结果", status: "done", createdAt: "now", updatedAt: "now" }];
+  state.runs = [{ id: "request-private", sessionId: "session-private", nativeSessionId: "native-private", agent: "omp", status: "succeeded", request: "Hello", result: "你好", review: "pending", resultVersion: "result-v1", reviewRevision: 0, cancellation: "not_requested" }];
   const { dom, render } = await mount(t);
   Object.defineProperty(dom.window, "desktopAgent", { value: bridge(state) });
   await render(<DesktopAgent />);
-  assert.match(dom.window.document.querySelector("#message-history")!.textContent!, /切换前的消息/);
-  assert.equal(dom.window.document.querySelector(".desktop-agent-jobs"), null);
-  assert.equal(dom.window.document.querySelector<HTMLDetailsElement>(".desktop-agent-job details")!.open, false);
+  const document = dom.window.document, history = document.querySelector("#message-history")!;
+  assert.match(history.textContent!, /切换前的消息/);
+  assert.deepEqual([...history.parentElement!.children].filter(element => !element.hasAttribute("hidden")), [history]);
+  assert.doesNotMatch(history.parentElement!.textContent!, /本机执行记录|request-private|session-private|native-private|Review:/);
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="执行 Agent"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".agent-picker-footer button")!.click());
+  const settings = document.querySelector('[role="dialog"][aria-label="本机 Agent 设置"]')!;
+  assert.ok(settings);
+  assert.match(settings.textContent!, /保留的任务结果/);
+  assert.match(settings.textContent!, /执行位置与 Agent 能力/);
+  assert.match(settings.textContent!, /本机执行记录/);
+  assert.match(settings.textContent!, /request-private/);
+  assert.equal(document.querySelector("#messages-container .desktop-agent-context"), null);
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="关闭 Agent 设置"]')!.click());
+  assert.equal(document.querySelector('[role="dialog"][aria-label="本机 Agent 设置"]'), null);
 });
 
 test("空闲外部 Agent 与 Pi 一样只在滚动区保留消息，不增加占据间距的空容器", async t => {
   const state = snapshot(); state.agent = "omp";
   state.external = { status: "idle", activities: [], approvals: [] };
+  state.capabilities = { nativeResume: "supported", approval: "provider-request", cancellation: "process-stop", historyTransfer: "text-only", rollback: false };
+  state.jobs = [{ id: "old", source: "server", target: state.nodeId, task: "与当前对话无关的历史", status: "done", createdAt: "now", updatedAt: "now" }];
   state.messages = [{ id: "history", role: "user", text: "切换前的消息" }];
   const { dom, render } = await mount(t);
   Object.defineProperty(dom.window, "desktopAgent", { value: bridge(state) });
@@ -338,7 +385,7 @@ test("未配置 Pi 禁止发送，不再弹出或提供模型和密钥表单", a
   assert.equal(document.querySelector(".desktop-agent-panel"), null);
   assert.match(document.querySelector('.composer-execution [role="alert"]')!.getAttribute("aria-label")!, /在 Pi 中选择默认模型/);
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="执行 Agent"]')!.click());
-  assert.equal(document.querySelector(".agent-picker-footer button"), null);
+  assert.ok(document.querySelector(".agent-picker-footer button"));
   const select = t.mock.method(native, "selectAgent", async () => {});
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="选择 Pi"]')!.click());
   assert.deepEqual(select.mock.calls[0]!.arguments, [{ kind: "pi" }]);
@@ -431,7 +478,7 @@ test("external Agent selection does not require Pi API settings and displays bou
   assert.equal(answer.mock.callCount(), 1);
   assert.deepEqual(answer.mock.calls[0]!.arguments[0], { id: "approval", allow: false });
   assert.equal(document.querySelector(".desktop-agent-request"), null);
-  assert.match(waiting, /等待你处理/);
+  assert.match(waiting, /等待你确认/);
 });
 
 for (const [kind, name] of [["claude", "Claude Code"], ["omp", "OMP"]] as const) test(`switching to ${name} uses the Agent bridge and keeps Pi model form out of the external settings`, async t => {
@@ -527,6 +574,9 @@ test("资料目录独立显示，选择和清除不改变工作目录", async t 
   Object.defineProperty(dom.window, "desktopAgent", { value: native }); await render(<DesktopAgent />);
   const document = dom.window.document;
   const find = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(item => item.textContent === text)!;
+  assert.equal(document.querySelector("#messages-container .desktop-knowledge-directory"), null);
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="执行 Agent"]')!.click());
+  await act(async () => document.querySelector<HTMLButtonElement>(".agent-picker-footer button")!.click());
   assert.match(document.body.textContent!, /资料目录未开启/);
   await act(async () => find("选择资料目录").click());
   assert.match(document.body.textContent!, /资料目录\/docs/);

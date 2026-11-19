@@ -105,23 +105,7 @@
   & .assistant-turn .assistant-identity { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
   /* Steps */
-  & .turn-activities { margin-left: 0; border: 0; border-radius: 16px; background: var(--dee-card); box-shadow: inset 0 0 0 .5px var(--dee-hairline); overflow: hidden; color: var(--dee-secondary); }
-  & .turn-activities > summary { gap: 10px; min-height: 0; padding: 11px 14px; border-radius: 0; color: var(--text-main); font-size: 13px; font-weight: 500; }
-  & .turn-activities > summary:hover { background: rgb(118 118 128 / 6%); }
-  & .turn-activities[open] > summary { border-bottom: 2px solid transparent; border-image: linear-gradient(90deg, rgb(10 132 255 / 0%), #0A84FF, #BF5AF2, #64D2FF, rgb(10 132 255 / 0%)) 1; }
-  & .turn-activities > summary > span:not(.activity-spinner, .activity-count, .activity-ring) { flex: 1; min-width: 0; }
-  & .turn-activities > summary > .icon:first-child { width: 18px; height: 18px; color: var(--primary); transform: none; }
-  & .turn-activities > summary > .icon:last-child { width: 14px; height: 14px; color: var(--text-muted); }
-  & .turn-activities[open] > summary > .icon:last-child { transform: rotate(180deg); }
-  & .activity-ring { flex: none; width: 18px; height: 18px; border-radius: 50%; background: radial-gradient(closest-side, var(--dee-ring-hole) 66%, transparent 67%), conic-gradient(#0A84FF var(--progress, 0deg), var(--dee-ring-track) 0); }
-  & .turn-activities .activity-count { padding: 2px 9px; border-radius: 999px; background: var(--dee-warn-bg); box-shadow: none; color: var(--dee-warn); font-size: 11px; font-weight: 400; }
-  & .turn-activity-list { display: flex; flex-direction: column; gap: 9px; padding: 12px 14px 14px 42px; border-top: 0; color: var(--dee-secondary); font-size: 13px; }
-  & .turn-activity { gap: 10px; min-height: 0; line-height: 1.55; }
-  & .turn-activity summary { min-height: 20px; }
-  & .activity-status { width: 14px; min-height: 20px; }
-  & .activity-status .icon { width: 14px; height: 14px; }
-  & .activity-completed { color: #28A745; }
-  & .activity-pending { color: #FF9F0A; }
+  & .turn-execution, & .execution-summary { color: var(--dee-secondary); }
 
   /* Task card in the thread */
   & #conversation-cards { padding-left: 42px; }

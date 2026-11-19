@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ConversationView, DesktopAgentSnapshot } from "@assistant/contracts";
 import { desktopAgentBridge } from "./bridge.js";
+import { desktopExecution } from "./execution.js";
 import type { MessageSender } from "../chat/useMessageDelivery.js";
 
 export function useDesktopConversation() {
@@ -44,6 +45,7 @@ export function useDesktopConversation() {
     conversationId: -1, channel: "desktop", entries: snapshot.messages.map((message, index) => ({ id: index + 1, kind: message.role, text: message.text })),
     live: {}, busy: snapshot.busy, inbox: 0, notes: { todos: [], memos: [] }, usage: null, tasks: [], reminders: [], subagents: [], parentId: null,
   } : null, [snapshot]);
+  const execution = useMemo(() => desktopExecution(snapshot), [snapshot]);
   const send: MessageSender = async (body, files, checkDestination) => {
     if (!bridge || !current.current?.configured || current.current.busy || pollError || locks.current.size) throw new Error("本机 Agent 尚未就绪，请检查状态后重试。");
     if (files.length || body.attachments?.length) throw new Error("本机 Agent 暂不支持附件，请先移除附件。");
@@ -54,6 +56,6 @@ export function useDesktopConversation() {
     if (!bridge || !current.current || current.current.busy || locks.current.size) throw new Error("本机 Agent 正忙或尚未就绪，请稍后重试。");
     if (!await action("new-session", () => bridge.newSession())) throw new Error("本机新对话未创建，草稿已保留。");
   }
-  return { bridge, snapshot, view, pending, action, refresh, send, newConversation, pollError, error,
+  return { bridge, snapshot, view, execution, pending, action, refresh, send, newConversation, pollError, error,
     warning: error || pollError || snapshot?.error || (snapshot && !snapshot.serverConnected ? "服务器未连接，本机对话仍可使用。" : "") };
 }
