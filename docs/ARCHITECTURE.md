@@ -1,5 +1,7 @@
 # 多应用、多模块开发约定
 
+当前默认服务使用 Cargo 工作区，参见 [Rust 运行与迁移](RUST.md)。下文保留旧版模块边界与兼容测试结构。
+
 项目使用 pnpm workspaces 和 TypeScript project references。源码分为三个应用、四个私有包，使用 ESM、React、HTTP/WebSocket 和 Pi Durable 1.3.0。根目录命令统一执行构建、依赖检查与回归测试。
 
 ## 应用与包

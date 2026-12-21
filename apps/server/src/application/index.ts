@@ -73,7 +73,11 @@ export async function createApplication(config: AppConfig): Promise<AppContext> 
     notifications = openNotificationOutbox(config.dataDir, config.notifications);
     const notify = createNotifier(config.notifications, notifications.enqueue);
     const tasks = createTaskCenter(notify, run => applyExecutionResult(daylight!, run));
-    const { models, agentModel, label: modelLabel, configured: modelConfigured } = await createModelCatalog(config.model, config.model.api === "faux" ? (await import("./faux.js")).fauxScript : undefined);
+    const { models, agentModel, label: modelLabel, configured: modelConfigured } = await createModelCatalog(
+      config.model,
+      config.model.api === "faux" ? (await import("./faux.js")).fauxScript : undefined,
+      config.model.api === "codex" ? (await import("../codex.js")).codexApi : undefined,
+    );
     if (config.wechat.enabled && !modelConfigured) throw new Error("启用微信通道前请在服务器配置模型，然后重启后端");
     let peerRuntime: Runtime | undefined;
     let episodeReader: ReturnType<typeof createEpisodeReader> | undefined;

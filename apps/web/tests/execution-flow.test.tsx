@@ -21,23 +21,56 @@ test("工具详情和展开状态在更新与完成后保留，最终回复位�
   assert.equal(header.getAttribute("aria-expanded"), "false");
   assert.match(header.textContent!, /正在执行：阅读知识库/);
   assert.equal(doc.querySelectorAll('[role="status"]').length, 1);
-  const step = flow.querySelector<HTMLElement>(".turn-activity")!;
-  const stepHeader = step.querySelector<HTMLElement>('[role="button"]')!;
-  await act(async () => { header.click(); stepHeader.click(); });
-  assert.equal(header.getAttribute("aria-expanded"), "true"); assert.equal(stepHeader.getAttribute("aria-expanded"), "true");
+  await act(async () => { header.click(); });
+  assert.equal(header.getAttribute("aria-expanded"), "true");
+  const step = flow.querySelector<HTMLElement>("li")!;
   assert.match(step.querySelector('[aria-label="调用参数"]')!.textContent!, /工作记录.md/);
   await render(<ChatThread view={{ ...view, busy: false, live: {}, entries: [...entries,
     { id: 3, kind: "tool", toolCallId: "read", name: "read_knowledge", text: "<script>原始记录</script>" },
     { id: 4, kind: "assistant", text: "已核对项目变更。" },
   ] }} />);
   assert.equal(doc.querySelector(".turn-activities"), flow);
-  assert.equal(flow.querySelector(".turn-activity"), step);
-  assert.equal(header.getAttribute("aria-expanded"), "true"); assert.equal(stepHeader.getAttribute("aria-expanded"), "true");
+  assert.equal(flow.querySelector("li"), step);
+  assert.equal(header.getAttribute("aria-expanded"), "true");
   assert.match(header.textContent!, /已完成 · 1 次工具调用/);
   assert.equal(step.querySelector('[aria-label="执行结果"]')!.textContent, "<script>原始记录</script>");
   assert.equal(doc.querySelector("script"), null);
   const final = [...doc.querySelectorAll(".assistant-bubble")].at(-1)!;
   assert.ok(flow.compareDocumentPosition(final) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING);
+});
+
+test("展开记录即可读取完整多行命令、失败结果和步骤状态", async t => {
+  const title = '/bin/zsh -lc "python3 - <<\'PY\'\nfrom pathlib import Path\nprint(\'<script>记录</script>\')\nPY"';
+  const { dom } = await mount(t, <ExecutionFlow status="completed" activities={[{ id: "command", title, status: "error", detail: "进程退出，exit code 1" }]} />);
+  const doc = dom.window.document;
+  await act(async () => { await import("../dist/chat/ExecutionSteps.js"); });
+  const header = doc.querySelector<HTMLElement>('.turn-activities > .ant-collapse-item > .execution-header')!;
+  await act(async () => { header.click(); });
+  const step = doc.querySelector(".execution-list li")!;
+  assert.equal(step.querySelector('button, [role="button"]'), null);
+  assert.equal(step.querySelector('[aria-label="步骤内容"]')!.textContent, title);
+  assert.equal(step.querySelector('[aria-label="执行结果"]')!.textContent, "进程退出，exit code 1");
+  assert.match(step.textContent!, /未完成/);
+  assert.equal(doc.querySelector("script"), null);
+});
+
+test("终端记录保留缩进和语法高亮，命令只显示一次", async t => {
+  const command = 'printf "%s\\n" "<script>记录</script>"\n  echo "$HOME"';
+  const args = { command, cwd: "/work/项目" };
+  const result = '```python\nfrom pathlib import Path\n\nif True:\n    print("<script>结果</script>")\n```';
+  const { dom } = await mount(t, <ExecutionFlow status="completed" activities={[{ id: "shell", title: "执行命令", args, status: "completed", detail: result }]} />);
+  await act(async () => { await import("../dist/chat/ExecutionSteps.js"); });
+  const doc = dom.window.document;
+  const source = doc.querySelector('[aria-label="步骤内容"]')!;
+  assert.equal(source.textContent, command);
+  assert.ok(source.querySelector(".hljs-string"));
+  const params = doc.querySelector('[aria-label="调用参数"]')!;
+  assert.equal(params.textContent, JSON.stringify({ cwd: args.cwd }));
+  assert.ok(params.querySelector(".hljs-attr"));
+  const output = doc.querySelector('[aria-label="执行结果"]')!;
+  assert.equal(output.textContent, result.split("\n").slice(1, -1).join("\n"));
+  assert.ok(output.querySelector(".hljs-keyword"));
+  assert.equal(doc.querySelector("script"), null);
 });
 
 test("停止、失败和工具结束但无结果不能显示成完成", async t => {

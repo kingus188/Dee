@@ -2,9 +2,9 @@
 
 **有自己的形象，记得你的约定，把交代的事情继续做完。**
 
-小 D 是一个可以自托管的个人 AI 助手，提供 Electron 桌面端和 Web 界面，可接入微信 iLink 与 Teams 消息。你通过对话交代事情，它用动态形象呈现工作状态，记住偏好、回顾历史、安排提醒，并在后台处理需要时间的任务。
+小 D 是个人 AI 助手，网页和桌面版共用 React 界面。Rust 服务管理会话、工具、待办、提醒、记忆和后台任务，模型工作交给 OpenAI Codex。
 
-项目名称为 **Dee**，基于 [Pi Durable](https://github.com/earendil-works/pi) 构建。数字形象负责表达，持久化 Agent 负责执行：关闭网页后，服务端仍可继续工作；服务重启后，可恢复的任务从持久化状态继续运行。
+**迁移说明**　当前默认入口已切到 Rust。下文的完整功能清单包含旧版本能力，升级前请查看[已迁移范围和数据导入限制](docs/RUST.md)。原有 SQLite 不会自动导入。
 
 [English](README.md) · [快速开始](docs/GETTING_STARTED.md) · [桌面程序](apps/desktop/README.md) · [配置说明](docs/CONFIGURATION.md) · [架构与开发](docs/ARCHITECTURE.md)
 
@@ -85,7 +85,7 @@ Daylight 提供项目、四列看板、列表、日历、优先级、截止日�
 
 ## 本机运行
 
-需要 **Node.js ≥ 22.19**、pnpm 12.9.1 和 Git；聊天与后台任务还需要可用的真实模型服务。
+需要当前稳定版 Rust、Node.js ≥ 22.19、pnpm 12.9.1 和 Git。聊天需要原生 Codex CLI 和支持 Responses 的模型。待办、备忘和日报需要 PostgreSQL。
 
 ```bash
 git clone https://github.com/kingus188/Dee.git
@@ -103,15 +103,15 @@ pnpm run start:api
 
 **独立 Web 网关（可选）：** 在另一个终端运行 `pnpm run start:web`，打开 **http://127.0.0.1:8080**；`API_ORIGIN` 指定其连接的后台。
 
-**桌面端：** 保持后台运行，再运行 `pnpm run desktop`。默认直接连接上述后台地址；可用 `ASSISTANT_SERVER_URL` 指向已部署后台，或在桌面菜单「连接设置」中修改后台服务器地址。旧的 `ASSISTANT_WEB_URL` 仍作兼容入口。
+**桌面端**　运行 `pnpm run desktop` 连接现有服务，或用 `ASSISTANT_SERVER_URL` 指定地址。`pnpm run desktop --local` 启动独立的本机服务。
 
 模型由服务器管理员通过 `LLM_MODELS_FILE` 配置目录，也保留 `LLM_*` 单模型环境变量。桌面与浏览器仅设置后台地址，并从服务器提供的目录中选择模型；Provider、供应商 Base URL、上游模型 ID 和 API Key 均在服务器端管理。选择保存后重启后台生效，无需重启桌面客户端。未配置模型时仍可整理待办、笔记及日报；聊天和生成任务等待服务器完成模型配置。旧版 SQLite 配置保留为兼容来源，详见 [配置说明](docs/CONFIGURATION.md)。
 
-产品不提供模拟体验或无模型回复。旧模拟会话及未记录模型的历史会话会保留，正式聊天使用新的真实模型会话。
+未配置模型时仍能读取已有会话，模型相关请求会返回明确错误。
 
-支持 `openai-completions`、`openai-responses` 和 `anthropic-messages` 三类接口。具体模型、图片理解能力、费用和数据处理方式由所选服务商决定。知识库、通知和微信接入需要单独配置，见 [配置说明](docs/CONFIGURATION.md)。
+Rust 通过官方原生 Codex CLI 执行请求，要求 Responses 流和结构化输出。模型目录只接受 `codex`。已开始但没有确认结果的对话在重启后标为未答复，避免重复执行工具。详见[配置说明](docs/CONFIGURATION.md#codex-运行时)。
 
-桌面端仅保存客户端连接配置，不创建助手数据库。关闭窗口或退出桌面应用不停止后端任务；macOS 关闭窗口后仍可接收桌面通知，完全退出则停止客户端轮询。打包命令为 `pnpm run desktop:package`，产物位于 `dist/desktop/`，只含桌面代码和图标，不含后端、网页或微信二进制；目前没有分发签名、公证和自动更新。旧桌面数据不会自动迁移，切换前按[桌面程序](apps/desktop/README.md)选择后端数据目录。
+`pnpm run desktop:package` 在 macOS 生成 `dist/desktop/Dee.app`，包含桌面壳、本机服务和网页资源，采用本地临时签名。直接打开应用会运行本机服务，内置 SDK 随附的原生 Codex CLI。已有 `ASSISTANT_SERVER_URL` 时连接指定服务器。
 
 ## 让小 D 持续运行
 
@@ -154,22 +154,23 @@ docker compose ps
 
 ## 开发与扩展
 
-技术栈：**TypeScript / React / Electron / Node.js / Pi Durable 1.3.0 / PostgreSQL（pgvector）/ SQLite / WebSocket**。使用 pnpm workspaces、`tsc` 和 esbuild；网页构建已包含在现有 build 命令中。业务待办与日报使用 PostgreSQL，Agent 会话、设置、通知队列及其他持久化数据仍使用 SQLite。
+React 界面沿用 TypeScript 和 esbuild。默认服务和桌面壳使用 Cargo 构建，运行时不需要 Node.js。
 
 | 目录 | 职责 |
 | --- | --- |
 | `apps/web` | 小 D 的数字形象、对话和交互界面 |
-| `apps/desktop` | 本机 Agent 原生配置、内置界面、Pi 双端委派、本机技能与系统通知 |
-| `apps/server` | API、数据、任务调度与消息通道集成 |
+| `crates/dee-desktop` | Wry 系统 WebView 和本机服务生命周期 |
+| `crates/dee-server` | API、Codex、任务调度、数据与通道 |
 | `packages/contracts` | 前后端共同使用的协议类型 |
-| `packages/runtime` | 模型接入、会话与持久化运行时 |
-| `packages/features` | 记忆、技能、资料、知识检索、提醒、任务和 Teams 工具 |
-| `packages/channel-wechat` | 微信消息适配与持久发送队列 |
+| `crates/dee-core` | Rust 任务状态与转换 |
+| `crates/dee-web` | 静态资源、HTTP 与 WebSocket 网关 |
+| `crates/dee-wechat` | 可选的微信 iLink 桥，沿用 `wx-bot` 服务名 |
+| `apps/server`、`apps/desktop` 和旧 `packages` | 原 TypeScript 实现，保留兼容性测试 |
 | `tests/integration` | 跨模块接口与恢复行为验证 |
 
 ```bash
 pnpm run check
-pnpm --recursive --workspace-concurrency=1 run build
+pnpm run build
 pnpm test
 ```
 
@@ -187,7 +188,7 @@ pnpm test
 
 ## 开源与致谢
 
-本项目基于 [xiaomoBoy/pi-durable-assistant](https://github.com/xiaomoBoy/pi-durable-assistant) 继续开发，现作为独立仓库维护，保留原作者版权声明。持久化能力由 [Pi Durable](https://github.com/earendil-works/pi) 提供。
+本项目基于 [xiaomoBoy/pi-durable-assistant](https://github.com/xiaomoBoy/pi-durable-assistant)，保留原版权声明。旧版持久化使用 [Pi Durable](https://github.com/earendil-works/pi)。
 
 采用 [MIT 许可证](LICENSE)。本项目并非 Pi Durable、微信或模型服务商的官方产品。
 

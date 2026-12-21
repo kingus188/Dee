@@ -17,3 +17,11 @@ APIs (existing peer authentication applies):
 - Add `&download=1` to the last HTTP route for a binary attachment response.
 
 This version covers explicitly selected outputs of desktop tasks delegated from the server. It does not automatically collect server execution outputs, upload whole workspaces, delete existing shared artifacts, or guarantee content is free of secrets or malicious code. Review the selected file before sharing it.
+
+## Opening local generated documents
+
+In desktop **Local** conversations, assistant replies and native run results can link to documents in the current local workspace. Markdown file links (use angle brackets around paths containing spaces), `file://` links, inline-code paths, and explicit paths in prose become clickable. Clicking uses the operating system's default application for the file type; rendering a message does not launch an application. Missing files or a missing file association produce a visible error.
+
+The native process validates the path at click time: it must resolve to an existing regular document within the current workspace. Directories, hidden paths, symbolic links, executables and unsupported file types are rejected. The renderer cannot choose a program or pass shell arguments. This is an open action, not an upload or download; it does not make a model's claim that a file exists true.
+
+Server conversations and browser-only clients do not turn server filesystem paths into local-open actions. Previously shared result files continue to use the authenticated download routes above. Switching workspaces does not grant access to files in the previous workspace.

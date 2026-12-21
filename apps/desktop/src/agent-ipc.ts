@@ -1,5 +1,7 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from "electron";
-import { dialog } from "electron";
+import { dialog, shell } from "electron";
 import { openAgentSettings, validateAgentSelection } from "./agent-settings.js";
 import { readAgentModels } from "./agents/models.js";
 import { loadPiModels } from "./pi-models.js";
@@ -7,6 +9,7 @@ import { readAgentPermissions } from "./agents/permissions.js";
 import { openDesktopAgent } from "./local-agent.js";
 import type { AgentRequest } from "./local-agent.js";
 import { isAppUrl, validateServerRoute } from "./policy.js";
+import { openResultFile } from "./open-result-file.js";
 
 export async function registerDesktopAgent(options: { ipc: IpcMain; directory: string; getWindow(): BrowserWindow | undefined; getOrigin(): string; localUrl: string; request: AgentRequest; serverId?: () => string; searchPath?: string; env?: NodeJS.ProcessEnv; openServer(hash?: string): Promise<void>; openConnection(): void }) {
   const settings = openAgentSettings(options.directory);
@@ -56,6 +59,14 @@ export async function registerDesktopAgent(options: { ipc: IpcMain; directory: s
       }
       return agent.selectAgent(selection);
     }, "new-session": () => agent.newSession(), "answer-approval": input => agent.answerApproval(input), send: input => agent.send(input), approve: input => agent.approve(input), reject: input => agent.reject(input), abort: () => agent.abort(),
+    "open-file": async input => openResultFile(input, (await agent.snapshot()).workspace, async (path, directory) => {
+      // Ask Finder to browse directories, including macOS packages.
+      if (directory && process.platform === "darwin") {
+        await promisify(execFile)("/usr/bin/open", ["-b", "com.apple.finder", path]);
+        return "";
+      }
+      return shell.openPath(path);
+    }),
     "peer-sessions": input => agent.sessions(input), "read-peer-session": input => agent.readSession(input), "send-peer": input => agent.sendPeer(input), "peer-status": input => agent.peerStatus(input), "cancel-peer": input => agent.cancelPeer(input),
     "list-artifacts": async (id: string) => {
       const origin = options.getOrigin();

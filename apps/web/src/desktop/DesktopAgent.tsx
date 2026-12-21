@@ -24,7 +24,7 @@ export function DesktopAgentControls({ local }: { local: LocalConversation }) {
     {settingsOpen && snapshot && <div className="local-agent-settings" role="dialog" aria-label="本机 Agent 设置"><header><strong>{agentNames[kind]}</strong><button type="button" className="icon-button" aria-label="关闭 Agent 设置" onClick={() => setSettingsOpen(false)}><Icon name="x" /></button></header>
       {(kind === "acp" || kind === "omp") && <ExternalAgentSettings key={kind} snapshot={snapshot} bridge={bridge} busy={snapshot.busy || pending.length > 0} saved={local.refresh} />}
       <div className="local-agent-settings-details">
-        <AgentRuns snapshot={snapshot} disabled={pending.length > 0 || !!local.pollError} review={bridge.reviewRun ? async input => { if (!await action("run-review", () => bridge.reviewRun!(input))) throw new Error("Review was not saved; refresh before trying again"); } : undefined} />
+        <AgentRuns snapshot={snapshot} openFile={bridge.openFile ? path => bridge.openFile!({ path }) : undefined} disabled={pending.length > 0 || !!local.pollError} review={bridge.reviewRun ? async input => { if (!await action("run-review", () => bridge.reviewRun!(input))) throw new Error("Review was not saved; refresh before trying again"); } : undefined} />
         <AgentContext snapshot={snapshot} directoryControls={!!bridge.chooseKnowledgeDirectory && !!bridge.clearKnowledgeDirectory}>
           {bridge.chooseKnowledgeDirectory && bridge.clearKnowledgeDirectory && <div className="desktop-knowledge-directory">
             <dl className="related-task-fields"><div><dt>资料目录</dt><dd>{snapshot.knowledgeDirectory ?? "未开启"}{snapshot.agent && snapshot.agent !== "pi" ? "（仅 Pi 支持检索）" : ""}</dd></div></dl>

@@ -1,11 +1,11 @@
 # Docker / VPS 部署与数据保护
 
-面向已经完成 [本机配置与运行](GETTING_STARTED.md)、准备在自己的 VPS 上长期运行的用户。当前是单用户 Agent，部署默认以 **Docker Compose + PostgreSQL/pgvector 业务数据卷 + SQLite 会话数据卷 + HTTPS 反向代理** 为基础。个人笔记、待办与日报使用 PostgreSQL；Durable 会话、设置和消息等继续使用 SQLite。请勿把一次模拟进程恢复测试等同于灾难恢复。
+升级前请先核对 [Rust 迁移范围](RUST.md)。下方服务器历史记录和旧通道配置保留作参考，默认容器运行 Rust 服务。
 
 ## 1. 前置检查
 
 - Docker Engine 和 Docker Compose v2（命令是 `docker compose`，不是旧版 `docker-compose`）。
-- 服务器可拉取 Node、Go 及（启用微信时）固定上游源码依赖；微信镜像构建需要额外的下载时间和网络。
+- 构建机需要拉取 Rust、Node 和 Codex 构建依赖。可选[微信桥](../deploy/wechat/README.md)从同一 Rust 工作区构建。
 - HTTPS 域名、Nginx/Caddy/其他反向代理，以及不与其他服务冲突的宿主机端口。
 - 已在模型服务商设置 API 预算和额度限制；本项目不会替你阻止高额调用。
 
@@ -132,14 +132,14 @@ docker compose ps
 
 ### 手动双存储备份与隔离恢复
 
-在能访问 `DATA_DIR` 的维护环境使用 `scripts/data-backup.mjs`（Node ≥22.19，以及与数据库兼容的 `pg_dump` / `pg_restore`）。先停止所有写入者，包括 API、桌面同步和已启用的外部消息桥，数据库本身保持运行。工具不会擅自停止服务，`--writers-stopped` 是操作者的明确确认，不是自动探测。
+在能访问 `DATA_DIR` 的维护机上运行 `cargo build --release --locked -p dee-server --bin dee-backup`，将 `target/release` 加入 `PATH`，并准备与数据库兼容的 `pg_dump` 和 `pg_restore`。先停止 API、桌面同步和消息桥等写入者，数据库本身保持运行。工具不会停止服务，`--writers-stopped` 表示操作者已确认停写。
 
 从安全环境注入 `DATABASE_URL`，不要放入命令行、日志或 Git。工具不读取 `.env`，不导出角色密码哈希。备份包含整个 runtime 目录的私人数据，存储位置应在仓库和 `DATA_DIR` 之外；目录已存在时拒绝覆盖。
 
 ```bash
-node scripts/data-backup.mjs backup /data /secure-backups/dee-RELEASE \
+dee-backup backup /data /secure-backups/dee-RELEASE \
   --writers-stopped --revision DEPLOYED_GIT_SHA
-node scripts/data-backup.mjs verify /secure-backups/dee-RELEASE
+dee-backup verify /secure-backups/dee-RELEASE
 ```
 
 将 `DEPLOYED_GIT_SHA` 替换为正在运行版本的十六进制提交号（不是准备发布的新版本）。产物包含 runtime 快照、PostgreSQL 自定义格式备份和 SHA-256 manifest。工具检查 SQLite 完整性、归档可读性和文件校验和；失败时不写成功 manifest，应检查原因后选择新目录重试。不要把 `verify` 成功视作完整应用恢复成功。
@@ -147,7 +147,7 @@ node scripts/data-backup.mjs verify /secure-backups/dee-RELEASE
 先在全新的隔离目录、空数据库中演练，绝不覆盖生产目录或在生产库执行恢复。只恢复 SQLite 不会恢复 PostgreSQL 的笔记和待办：
 
 ```bash
-node scripts/data-backup.mjs restore-runtime /secure-backups/dee-RELEASE /isolated/new-data
+dee-backup restore-runtime /secure-backups/dee-RELEASE /isolated/new-data
 # 使用维护环境的 PGHOST/PGPORT/PGUSER/PGPASSFILE，目标为新建空库。
 createdb dee_restore_check
 pg_restore --exit-on-error --single-transaction --no-owner --no-privileges \

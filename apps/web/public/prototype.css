@@ -40,6 +40,11 @@
   & .history-search .icon { width: 15px; height: 15px; }
   & .history-search input { min-height: 34px; font-size: 13px; }
   & .history-search kbd { color: var(--text-muted); font: 400 10px system-ui, sans-serif; white-space: nowrap; }
+  & .history-filter-button { width: 34px; min-height: 34px; border-radius: 8px; }
+  & .history-filter-button .icon { width: 16px; height: 16px; }
+  & .history-filter-panel { width: 220px; padding: 10px; border-color: var(--dee-separator); background: var(--dee-card-solid); box-shadow: 0 8px 24px rgb(30 40 80 / 16%); }
+  & .history-filter-panel button[aria-pressed="true"] { background: var(--dee-fill); color: var(--text-main); }
+  & .history-filter-panel button:hover { background: var(--dee-fill); }
   & .history-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 2px; }
   & .history-list > section { display: flex; flex-direction: column; gap: 2px; }
   & .history-heading { margin: 0; padding: 6px 8px 2px; color: var(--text-muted); font-size: 11px; font-weight: 400; }

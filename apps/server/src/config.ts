@@ -1,6 +1,6 @@
 export function readConfig(env: NodeJS.ProcessEnv) {
   if (env.PEER_TOKEN && !/^[A-Za-z0-9_-]{43}$/.test(env.PEER_TOKEN)) throw new Error("PEER_TOKEN 格式无效");
-  const api = env.LLM_API || "openai-completions";
+  const api = env.LLM_API || "codex";
   if (api === "faux" && env.NODE_ENV !== "test") throw new Error("模拟体验已停用，请配置真实模型；faux 仅供自动化测试使用");
   const authDisabled = env.AUTH_DISABLED === "1";
   return {

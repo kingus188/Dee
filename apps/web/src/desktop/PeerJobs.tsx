@@ -34,14 +34,14 @@ export function PeerJobs({ local, view = "all" }: { local: ReturnType<typeof use
           {job.acceptanceCriteria && <><dt>Acceptance criteria</dt><dd>{job.acceptanceCriteria}</dd></>}
         </dl>
         <div className="md"><MarkdownContent text={job.task} /></div>
-        {job.result && <div className="md"><MarkdownContent text={job.result} /></div>}
+        {job.result && <div className="md"><MarkdownContent text={job.result} openFile={job.target === snapshot.nodeId && bridge.openFile ? path => bridge.openFile!({ path }) : undefined} /></div>}
         {terminal && <PeerArtifacts id={job.id} canShare={job.target === snapshot.nodeId && job.source === "server"} bridge={bridge} />}
         {job.deliveryError && <p role="status">{job.deliveryError}</p>}
         {approval && <p role="status">{job.approved ? "Waiting for execution slot" : "Waiting for approval"}</p>}
         <PeerProgress job={job} />
         <div className="desktop-agent-job-actions">
           {approval && <>
-            {!job.approved && <button type="button" className="header-button" disabled={disabled || ((!job.targetSession || job.targetSession.agent === "pi") && !(snapshot.piConfigured ?? snapshot.configured))} onClick={() => void action(job.id, () => bridge.approve(job.id))}>Approve {agentNames[job.targetSession?.agent ?? "pi"]}</button>}
+            {!job.approved && <button type="button" className="header-button" disabled={disabled || ((!job.targetSession || job.targetSession.agent === "pi") && !(snapshot.piConfigured ?? snapshot.configured))} onClick={() => void action(job.id, () => bridge.approve(job.id))}>Approve {agentNames[job.targetSession?.agent ?? snapshot.peerAgent ?? "pi"]}</button>}
             <button type="button" className="header-button" disabled={disabled} onClick={() => void action(job.id, () => bridge.reject(job.id))}>Reject</button>
           </>}
           {!terminal && bridge.cancelPeer && <button type="button" className="header-button" disabled={disabled || !!job.cancellation} onClick={() => void action(job.id, () => bridge.cancelPeer!(job.id))}>Cancel</button>}

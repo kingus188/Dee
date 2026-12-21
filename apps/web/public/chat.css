@@ -125,24 +125,30 @@
   .response-card:hover .response-copy, .response-card:focus-within .response-copy { opacity: 1; }
 }
 .execution-identity { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.turn-execution, .execution-summary { min-width: 0; color: var(--text-muted); font-size: 13px; }
-.execution-heading, .execution-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 32px; margin: 0; line-height: 1.6; }
-.execution-header { min-height: 40px; border-radius: 6px; }
-.execution-title, .execution-label { min-width: 0; overflow-wrap: anywhere; }
+.turn-execution, .execution-summary { min-width: 0; max-width: 100%; color: var(--text-muted); font-size: 13px; }
+.execution-heading, .execution-summary { display: flex; align-items: center; gap: 8px; min-height: 28px; margin: 0; line-height: 1.6; }
+.turn-execution .execution-header { min-height: 40px; padding: 6px 0; border-radius: 0; }
+.execution-title, .execution-label { min-width: 0; }
+.execution-heading .execution-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn-execution[data-status="running"] .execution-heading .execution-label, .execution-summary .execution-label { color: var(--text-main); }
 .execution-count { color: var(--text-muted); font-variant-numeric: tabular-nums; font-weight: 400; }
 .execution-warning, .turn-execution[data-status="error"] .execution-heading .execution-label { color: var(--danger); }
+.execution-warning { flex: none; font-size: 11px; }
 .turn-execution[data-status="waiting"] .execution-heading .execution-label { color: var(--text-main); }
-.execution-timeline { padding: 0 0 4px 6px; }
-.turn-activity { min-width: 0; color: var(--text-muted); line-height: 1.6; overflow-wrap: anywhere; }
-.activity-status { display: inline-flex; align-items: center; justify-content: center; width: 14px; min-height: 32px; flex: none; color: var(--text-muted); }
-.activity-status .icon { width: 12px; height: 12px; }
+.execution-list { min-width: 0; margin: 0; padding: 0 0 4px; list-style: none; }
+.terminal-step + .terminal-step { margin-top: .75em; }
+.terminal-step pre { position: relative; margin: 0; padding: 0; padding-inline-start: 2ch; border: 0; background: transparent; color: var(--text-main); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.terminal-step code { font: inherit; }
+.terminal-prompt { position: absolute; inset-inline-start: 0; inset-block-start: 0; color: var(--primary); user-select: none; }
+.terminal-status { color: var(--text-muted); }
+.terminal-step[data-status="error"] .terminal-status { color: var(--danger); }
+.activity-status { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 20px; flex: none; color: var(--text-muted); }
+.activity-status .icon { width: 14px; height: 14px; }
 .activity-error { color: var(--danger); }
+.activity-completed { color: var(--success); }
 .activity-running { color: var(--primary); }
 .activity-spinner { display: inline-block; flex: none; width: 10px; height: 10px; border: 1.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
-.execution-timeline .activity-spinner { animation: none; }
-.turn-activity pre, .turn-thinking { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-width: 100%; }
-.turn-activity pre { max-height: 240px; overflow: auto; margin: 4px 0 10px; padding: 10px 12px; color: var(--text-main); background: var(--chat-soft); border-radius: 6px; }
+.turn-thinking { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-width: 100%; }
 .turn-thinking { padding: 4px 0; margin: 0; color: var(--text-muted); }
 .turn-execution [role="button"]:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 @media (hover: hover) and (pointer: fine) {
@@ -150,6 +156,10 @@
 }
 @media (pointer: coarse) {
   .turn-execution .execution-header { min-height: 44px; }
+}
+@media (max-width: 600px) {
+  .execution-heading .execution-count { display: block; font-size: 11px; }
+  .execution-heading .execution-label { white-space: normal; overflow-wrap: anywhere; }
 }
 @media (prefers-reduced-motion: reduce) {
   .activity-spinner { animation: none; }

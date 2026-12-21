@@ -34,7 +34,8 @@ test("历史列表显示独立对话状态，归档可查看恢复且保留当�
   assert.match(doc.querySelector('[href="#chat/1"]')!.textContent!, /Completed/);
   await act(async () => [...doc.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Archive")!.click());
   assert.equal(doc.querySelector('[href="#chat/1"]'), null);
-  await act(async () => [...doc.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "Archived")!.click());
+  await act(async () => doc.querySelector<HTMLButtonElement>('[aria-label="筛选历史对话"]')!.click());
+  await act(async () => [...doc.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "已归档")!.click());
   assert.equal(doc.querySelectorAll(".history-row").length, 2);
   await act(async () => doc.querySelector<HTMLAnchorElement>('[href="#chat/1"]')!.click());
   assert.deepEqual(opened, [1]);
@@ -42,6 +43,28 @@ test("历史列表显示独立对话状态，归档可查看恢复且保留当�
   await act(async () => doc.querySelector<HTMLButtonElement>('[data-conversation-id="1"] button')!.click());
   assert.equal(doc.querySelector('[href="#chat/1"]'), null);
   assert.deepEqual(writes, ["/api/conversations/1/status", "/api/conversations/1/archive", "/api/conversations/1/restore"]);
+});
+
+test("历史筛选默认收起，打开后用中文紧凑面板切换搜索和归档范围", async t => {
+  t.mock.method(apiClient, "request", async () => initial());
+  const { dom } = await mount(t, <ConversationHistory active currentId={1} onOpen={() => {}} onClose={() => {}} />);
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector(".history-filter-panel"), null);
+  assert.equal(doc.querySelectorAll(".history-archive-filter").length, 0);
+  const trigger = doc.querySelector<HTMLButtonElement>('[aria-label="筛选历史对话"]')!;
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  await act(async () => trigger.click());
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  const filter = doc.querySelector(".history-filter-panel")!;
+  assert.match(filter.textContent!, /搜索范围.*标题.*消息内容/);
+  assert.match(filter.textContent!, /对话范围.*未归档.*已归档/);
+  const messages = [...filter.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "消息内容")!;
+  await act(async () => messages.click());
+  assert.equal(messages.getAttribute("aria-pressed"), "true");
+  const archived = [...filter.querySelectorAll<HTMLButtonElement>("button")].find(button => button.textContent === "已归档")!;
+  await act(async () => archived.click());
+  assert.equal(archived.getAttribute("aria-pressed"), "true");
+  assert.equal(doc.querySelector<HTMLButtonElement>('[aria-label="筛选历史对话"]')!.querySelector(".history-filter-dot") !== null, true);
 });
 
 test("归档失败保留对话，停止待确认提供重试及取消；重复点击只发一次", async t => {

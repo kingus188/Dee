@@ -4,7 +4,8 @@
 
 ## 准备环境
 
-- Node.js **22.19 或以上**、pnpm 12.9.1 和 Git。
+- 当前稳定版 Rust、Node.js **22.19 或以上**、pnpm 12.9.1 和 Git。请先查看[运行与迁移](RUST.md)。
+- 原生 OpenAI Codex CLI，使用 `DEE_CODEX_BIN` 指向可执行文件，或将其加入 `PATH`。
 - 可用的模型 API 地址、模型名称及服务商要求的凭据。
 - 可用的 PostgreSQL 连接（本地开发可使用仓库 Compose 配置启动的 `pgvector/pgvector` 服务）。
 
@@ -22,7 +23,7 @@ cp .env.example .env
 
 | 变量 | 填写内容 |
 | --- | --- |
-| `LLM_API` | 服务商支持的协议：`openai-completions`、`openai-responses` 或 `anthropic-messages` |
+| `LLM_API` | Rust 仅接受 `codex`，要求 Responses 接口支持结构化输出 |
 | `LLM_BASE_URL` | 模型服务的实际 API 基础地址 |
 | `LLM_MODEL` | 服务商提供的模型 ID |
 | `LLM_API_KEY` | 服务商要求的 API Key |
@@ -40,7 +41,7 @@ pnpm run start:api
 
 Shell 导入方式适用于简单的 `KEY=value` 配置；值包含特殊字符时需正确加引号，也可以直接由系统注入环境变量。不要把密钥发到 Issue。
 
-桌面版不读取模型凭据、不启动后端。保持后台服务运行，再执行 `pnpm run desktop`；默认连接后台 **http://127.0.0.1:3000**，可在「连接设置」填写后台服务器地址，或用 `ASSISTANT_SERVER_URL` 指向已部署后台。`ASSISTANT_WEB_URL` 仅保留旧版兼容，详见 [桌面程序](../apps/desktop/README.md)。浏览器可在「连接与设置」填写另一后台地址并切换过去；模型只可从服务器已配置目录选择，选择保存后重启后台生效。
+`pnpm run desktop` 连接已有后台，默认地址为 `http://127.0.0.1:3000`。可通过 `ASSISTANT_SERVER_URL` 指定其他地址。`pnpm run desktop --local` 启动独立本机服务，使用单独数据目录。
 
 ## 确认实际功能
 

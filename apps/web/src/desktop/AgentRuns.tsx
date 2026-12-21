@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { DesktopAgentRun, DesktopRunReviewInput, DesktopAgentSnapshot } from "@assistant/contracts";
 import { MarkdownContent } from "../chat/MarkdownContent.js";
+import type { OpenLocalFile } from "../chat/local-files.js";
 
 const labels = { running: "Running", succeeded: "Succeeded", failed: "Failed", cancelled: "Cancelled", interrupted: "Interrupted", unknown: "Unknown" };
-export function AgentRuns({ snapshot, review, disabled }: { snapshot: DesktopAgentSnapshot; review?: (input: DesktopRunReviewInput) => Promise<void>; disabled?: boolean }) {
+export function AgentRuns({ snapshot, review, disabled, openFile }: { snapshot: DesktopAgentSnapshot; review?: (input: DesktopRunReviewInput) => Promise<void>; disabled?: boolean; openFile?: OpenLocalFile }) {
   if (snapshot.agent === "pi") return <details><summary>本机执行记录</summary><p>Pi 的逐次执行记录尚未接入此视图，请查看对话和任务状态。</p></details>;
   const runs = snapshot.runs;
   if (!runs?.length) return null;
@@ -13,7 +14,7 @@ export function AgentRuns({ snapshot, review, disabled }: { snapshot: DesktopAge
       <summary>{labels[run.status]} · {run.request.slice(0, 80)}</summary>
       <p>请求 {run.id} · 会话 {run.sessionId}{run.nativeSessionId ? ` · 原生会话 ${run.nativeSessionId}` : ""}</p>
       <div className="md"><MarkdownContent text={run.request} /></div>
-      {run.result && <div className="md"><MarkdownContent text={run.result} /></div>}
+      {run.result && <div className="md"><MarkdownContent text={run.result} openFile={openFile} /></div>}
       <RunReview key={`${run.resultVersion}:${run.reviewRevision}`} run={run} review={review} disabled={disabled} />
       {run.cancellation === "confirmed" && <p>执行已停止，已产生的改动未回滚。</p>}
       {run.cancellation === "unknown" && <p>停止结果未确认，请核对原生会话。</p>}

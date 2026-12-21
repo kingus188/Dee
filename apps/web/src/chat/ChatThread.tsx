@@ -16,6 +16,7 @@ import { TeamsMedia } from "./TeamsMedia.js";
 import { TeamsRecords, teamsRecords, type ChatRecord } from "./TeamsRecords.js";
 import { chatTimestamp } from "./timestamps.js";
 import type { PendingMessage } from "./useMessageDelivery.js";
+import type { OpenLocalFile } from "./local-files.js";
 
 function MessageTime({ timestamp }: { timestamp?: number }) {
   const value = chatTimestamp(timestamp);
@@ -26,7 +27,7 @@ function AssistantIdentity({ timestamp }: { timestamp?: number }) {
   return <div className="assistant-identity"><span className="assistant-avatar" aria-hidden="true"><Icon name="message-circle-more" /></span><strong>Dee</strong><MessageTime timestamp={timestamp} /></div>;
 }
 
-export function ResponseCard({ text, streaming = false, timestamp }: { text: string; streaming?: boolean; timestamp?: number }) {
+export function ResponseCard({ text, streaming = false, timestamp, openFile }: { text: string; streaming?: boolean; timestamp?: number; openFile?: OpenLocalFile }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try { await navigator.clipboard.writeText(text); setCopied(true); }
@@ -34,7 +35,7 @@ export function ResponseCard({ text, streaming = false, timestamp }: { text: str
   }
   return <div className="assistant-wrapper response-card" data-response-card-variant="response">
     <AssistantIdentity timestamp={streaming ? undefined : timestamp} />
-    <div className="assistant-bubble md"><MarkdownContent text={text} streaming={streaming} /></div>
+    <div className="assistant-bubble md"><MarkdownContent text={text} streaming={streaming} openFile={openFile} /></div>
     {streaming ? <span className="cursor-blink" aria-label="正在回复" /> : text && <button type="button" className="response-copy" onClick={() => void copy()} aria-label="复制回复"><Icon name="copy" />{copied ? "已复制" : "复制"}</button>}
   </div>;
 }
@@ -52,11 +53,11 @@ function UserMessageBubble({ entry, status }: { entry: ViewEntry; status?: strin
   </div>;
 }
 
-type ChatActions = { onRetry?: (text: string) => void; onSettings?: () => void; onQuote?: (record: ChatRecord) => void };
+type ChatActions = { onRetry?: (text: string) => void; onSettings?: () => void; onQuote?: (record: ChatRecord) => void; openFile?: OpenLocalFile };
 
 type ExecutionProps = { execution?: TurnExecution; executionRequests?: ReactNode };
 
-function TurnCard({ turn, live, busy, execution, executionRequests, onRetry, onSettings, onQuote }: { turn: ChatTurn; live?: ConversationView["live"]; busy: boolean } & ChatActions & ExecutionProps) {
+function TurnCard({ turn, live, busy, execution, executionRequests, openFile, onRetry, onSettings, onQuote }: { turn: ChatTurn; live?: ConversationView["live"]; busy: boolean } & ChatActions & ExecutionProps) {
   const info = extractLiveInfo(live);
   const activities = toolActivities(turn.entries, info?.runningTools ?? [], busy);
   const forwarded = turn.user.teams;
@@ -78,7 +79,7 @@ function TurnCard({ turn, live, busy, execution, executionRequests, onRetry, onS
   const responseCards = [
     ...responses.map((entry, key) => ({ key, text: entry.text, timestamp: entry.timestamp, streaming: false })),
     ...(info?.text ? [{ key: responses.length, text: info.text, timestamp: undefined, streaming: true }] : []),
-  ].map(response => <div className="message-row assistant-row" key={response.key}><ResponseCard text={response.text} streaming={response.streaming} timestamp={response.timestamp} /></div>);
+  ].map(response => <div className="message-row assistant-row" key={response.key}><ResponseCard text={response.text} streaming={response.streaming} timestamp={response.timestamp} openFile={openFile} /></div>);
   // Keep keyed response and disclosure nodes mounted when a live turn completes.
   const content = [...responseCards.slice(0, -1), ...(busy || records.length ? [responseCards.at(-1), activityDetails] : [activityDetails, responseCards.at(-1)])];
   return <section className="chat-turn" data-turn-id={turn.id}>
@@ -103,7 +104,7 @@ function TurnCard({ turn, live, busy, execution, executionRequests, onRetry, onS
   </section>;
 }
 
-export const ChatThread = memo(function ChatThread({ view, pendingMessages = [], execution, executionRequests, onRetry, onSettings, onQuote }: { view: ConversationView | null; pendingMessages?: PendingMessage[] } & ChatActions & ExecutionProps) {
+export const ChatThread = memo(function ChatThread({ view, pendingMessages = [], execution, executionRequests, openFile, onRetry, onSettings, onQuote }: { view: ConversationView | null; pendingMessages?: PendingMessage[] } & ChatActions & ExecutionProps) {
   const turns = chatTurns(view?.entries ?? []);
   const busy = !!view?.busy || !!view?.inbox || !!Object.keys(view?.live ?? {}).length;
   if (!turns.length && !pendingMessages.length) return busy || execution ? <div className="assistant-turn"><span className="execution-identity">Dee</span><ExecutionFlow activities={execution?.activities ?? []} status={execution?.status ?? "running"} />{executionRequests}</div> : <div className="chat-welcome"><Icon name="message-circle-more" /><h1>有什么想交给我？</h1><p>我可以帮你思考、整理、规划和执行日常事务。</p></div>;
@@ -114,7 +115,7 @@ export const ChatThread = memo(function ChatThread({ view, pendingMessages = [],
     if (timestamp) previousDay = timestamp.day;
     return <Fragment key={turn.id}>
       {showDay && <div className="chat-day-separator"><time dateTime={timestamp.day} title={timestamp.fullDate}>{timestamp.dayLabel}</time></div>}
-      <TurnCard turn={turn} live={index === turns.length - 1 ? view?.live : undefined} busy={index === turns.length - 1 && busy} execution={execution?.turnId === turn.id ? execution : undefined} executionRequests={execution?.turnId === turn.id ? executionRequests : undefined} onRetry={index === turns.length - 1 ? onRetry : undefined} onSettings={onSettings} onQuote={onQuote} />
+      <TurnCard turn={turn} live={index === turns.length - 1 ? view?.live : undefined} busy={index === turns.length - 1 && busy} execution={execution?.turnId === turn.id ? execution : undefined} executionRequests={execution?.turnId === turn.id ? executionRequests : undefined} openFile={openFile} onRetry={index === turns.length - 1 ? onRetry : undefined} onSettings={onSettings} onQuote={onQuote} />
     </Fragment>;
   })}
     {pendingMessages.map(message => <section className="chat-turn" key={message.requestId}><UserMessageBubble entry={{ id: -1, kind: "user", text: message.text, attachments: message.attachments }} status={{ sending: "正在发送…", waiting: "已发送，等待处理", unconfirmed: "发送未确认，可在输入框重试", stopped: "已停止处理" }[message.status]} /></section>)}

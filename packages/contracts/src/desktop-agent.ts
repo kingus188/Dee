@@ -63,6 +63,7 @@ export type ConversationSyncState = {
   revision: number; sentRevision: number; previouslyShared: boolean; status: "local" | "pending" | "synced";
 };
 export type DesktopAgentSnapshot = {
+  peerAgent?: DesktopAgentKind;
   conversationSync?: ConversationSyncState;
   runs?: DesktopAgentRun[];
   capabilities?: AgentCapabilities;
@@ -96,11 +97,13 @@ export type DesktopAgentBridge = {
   cancelPeer?(id: string): Promise<void>;
   answerApproval(input: AgentApprovalAnswer): Promise<void>;
   send(input: { id: string; text: string }): Promise<void>;
+  openFile?(input: { path: string }): Promise<void>;
   peerSessions?(node?: string): Promise<Array<{ agent: DesktopAgentKind; sessionId: string; status?: string }>>;
   readPeerSession?(input: { node: string; session: { agent: DesktopAgentKind; sessionId: string } }): Promise<DesktopConversation>;
   sendPeer?(input: Pick<DesktopPeerJob, "id" | "source" | "target" | "task" | "sourceSession" | "targetSession" | "workspace" | "constraints" | "acceptanceCriteria">): Promise<DesktopPeerJob>;
   peerStatus?(id: string): Promise<DesktopPeerJob>;
   shareArtifact?(id: string): Promise<void>;
+  saveArtifact?(id: string, file: string): Promise<void>;
   listArtifacts?(id: string): Promise<Array<import("./peer-artifacts.js").PeerArtifact & { downloadUrl: string }>>;
   chooseWorkspace(): Promise<void>;
   chooseKnowledgeDirectory?(): Promise<void>;

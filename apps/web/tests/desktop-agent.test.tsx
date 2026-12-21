@@ -98,9 +98,13 @@ test("历史协作和执行设置不进入聊天正文，设置入口仍可查�
   state.capabilities = { nativeResume: "supported", approval: "provider-request", cancellation: "process-stop", historyTransfer: "text-only", rollback: false };
   state.messages = [{ id: "history", role: "user", text: "切换前的消息" }];
   state.jobs = [{ id: "old", source: "server", target: state.nodeId, task: "历史委托内容", result: "保留的任务结果", status: "done", createdAt: "now", updatedAt: "now" }];
+  const native = bridge(state);
+  const save = t.mock.fn(async (_task: string, _file: string) => {});
+  native.saveArtifact = save;
+  native.listArtifacts = async id => [{ taskId: id, id: "file", name: "result.txt", mimeType: "text/plain", deviceId: state.nodeId, createdAt: "now", status: "available", sha256: "a".repeat(64), size: 3, downloadUrl: "" }];
   state.runs = [{ id: "request-private", sessionId: "session-private", nativeSessionId: "native-private", agent: "omp", status: "succeeded", request: "Hello", result: "你好", review: "pending", resultVersion: "result-v1", reviewRevision: 0, cancellation: "not_requested" }];
   const { dom, render } = await mount(t);
-  Object.defineProperty(dom.window, "desktopAgent", { value: bridge(state) });
+  Object.defineProperty(dom.window, "desktopAgent", { value: native });
   await render(<DesktopAgent />);
   const document = dom.window.document, history = document.querySelector("#message-history")!;
   assert.match(history.textContent!, /切换前的消息/);
@@ -111,6 +115,11 @@ test("历史协作和执行设置不进入聊天正文，设置入口仍可查�
   const settings = document.querySelector('[role="dialog"][aria-label="本机 Agent 设置"]')!;
   assert.ok(settings);
   assert.match(settings.textContent!, /保留的任务结果/);
+  const files = settings.querySelector('[aria-label="Result files"]')!;
+  await act(async () => files.querySelector("button")!.click());
+  assert.equal(files.querySelector("a"), null);
+  await act(async () => files.querySelector<HTMLButtonElement>("p button")!.click());
+  assert.deepEqual(save.mock.calls[0]!.arguments, ["old", "file"]);
   assert.match(settings.textContent!, /执行位置与 Agent 能力/);
   assert.match(settings.textContent!, /本机执行记录/);
   assert.match(settings.textContent!, /request-private/);
@@ -302,7 +311,7 @@ test("窄窗口侧栏使用原有覆盖布局，可用遮罩和 Escape 关闭并
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="展开历史对话"]')!.click());
   await act(async () => document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   assert.equal(document.querySelector(".conversation-sidebar")!.getAttribute("data-expanded"), "false");
-  assert.equal(document.activeElement, document.querySelector(".sidebar-toggle"));
+  assert.ok(document.activeElement === document.querySelector(".sidebar-toggle"), "Escape 后焦点应回到侧栏按钮");
   assert.equal(document.querySelector("#workspace")!.hasAttribute("inert"), false);
 });
 
@@ -336,7 +345,7 @@ test("本机侧栏与服务模式共用来源、搜索和分组布局，来源�
   document.querySelector<HTMLTextAreaElement>("textarea")!.focus();
   await act(async () => document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
   const search = panel.querySelector<HTMLInputElement>(".history-search input")!;
-  assert.equal(document.activeElement, search);
+  assert.ok(document.activeElement === search, "Ctrl+K 后搜索框应获得焦点");
   await act(async () => {
     Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value")!.set!.call(search, "不存在");
     search.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
@@ -349,7 +358,7 @@ test("本机侧栏与服务模式共用来源、搜索和分组布局，来源�
     await new Promise<void>(resolve => dom.window.requestAnimationFrame(() => resolve()));
   });
   assert.equal(document.querySelector(".conversation-sidebar")!.getAttribute("data-expanded"), "true");
-  assert.equal(document.activeElement, search);
+  assert.ok(document.activeElement === search, "展开侧栏后搜索框应保持焦点");
   assert.equal(document.querySelector(".chat-column"), chat);
 });
 
@@ -398,6 +407,7 @@ test("未配置 Pi 禁止发送，不再弹出或提供模型和密钥表单", a
 
 test("发送防重复，未确认重试使用同一 UUID，服务端任务逐项批准或拒绝", async t => {
   const state = snapshot();
+  state.peerAgent = "codex";
   state.jobs = [{ id: "job-1", source: "server", target: "desktop", task: "**请检查工作目录**", status: "queued", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" }];
   state.jobs.push(
     { ...state.jobs[0]!, id: "outbound", source: "desktop", target: "server", task: "服务器任务" },
@@ -435,6 +445,7 @@ test("发送防重复，未确认重试使用同一 UUID，服务端任务逐项
   assert.equal(jobs.length, 2, "显示本机参与的入站与出站任务");
   const buttons = [...document.querySelectorAll<HTMLButtonElement>(".desktop-agent-job-actions button")];
   assert.equal(buttons.length, 2);
+  assert.equal(buttons[0]!.textContent, "Approve Codex");
   await act(async () => buttons[0]!.click()); assert.equal(approve.mock.calls[0]!.arguments[0], "job-1");
   await act(async () => buttons[1]!.click()); assert.equal(deny.mock.calls[0]!.arguments[0], "job-1");
   assert.equal(document.querySelector("#message-history .assistant-identity strong")!.textContent, "Dee");

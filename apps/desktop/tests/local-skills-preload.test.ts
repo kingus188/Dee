@@ -21,6 +21,7 @@ test("skills preload exposes only named operations and never a generic IPC or fi
     ["agentPermissions", "permissions", []],
     ["snapshot", "snapshot", []], ["selectAgent", "select-agent", ["native"]], ["newSession", "new-session", []],
     ["answerApproval", "answer-approval", [{ id: "approval", allow: true }]], ["send", "send", [{ text: "hello" }]],
+    ["openFile", "open-file", [{ path: "reports/summary.md" }]],
     ["peerSessions", "peer-sessions", ["server"]], ["readPeerSession", "read-peer-session", [{ id: "session" }]],
     ["sendPeer", "send-peer", [{ text: "relay" }]], ["peerStatus", "peer-status", ["peer"]],
     ["chooseKnowledgeDirectory", "choose-knowledge-directory", []], ["clearKnowledgeDirectory", "clear-knowledge-directory", []],

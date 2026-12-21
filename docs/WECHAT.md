@@ -1,8 +1,12 @@
-# 微信 iLink 接入（Pi Durable + wx-bot）
+# 微信 iLink 接入
+
+当前入口为 [Rust 微信桥](../deploy/wechat/README.md)。Compose 保留服务名 `wx-bot`。使用 Rust 服务端收取消息，按绑定和发件人隔离存储，不授予个人工具权限。Teams 摘要需另行设置 `TEAMS_WECHAT_RECIPIENT`。旧版验收结果不能证明新桥已在真实环境送达。
+
+## 旧版 Pi Durable 与 Go 桥的部署记录
 
 > 状态：当前隔离服务端实例已启用固定版本 wx-bot 并迁移现有登录状态，桌面端微信服务已关闭。已通过真实微信 `Hello` 入站、模型生成正常问候及发送接口接受回复的链路验证；长期稳定性与重启恢复尚未验收，详见[本轮部署记录](DEPLOYMENT.md#5-运行验收)。
 
-## 架构
+## 旧版架构
 
 Compose 分别运行 Web、Node.js API 后端和可选 Go wx-bot。wx-bot（微信扫码、轮询、媒体协议）与后端使用 `network_mode: service:pi-durable-assistant` 共用网络命名空间，仅通过 `127.0.0.1` 内部 HTTP 通信，**不对公网开放 wx-bot 的 18790 端口**。桌面端只作为 API 客户端，不启动或管理微信桥接进程。
 

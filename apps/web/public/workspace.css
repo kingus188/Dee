@@ -128,6 +128,16 @@ button:active:not(:disabled), .workspace-nav-link:active { transform: scale(.98)
 .history-search input::placeholder { color: var(--text-muted); }
 .history-search:focus-within { outline: 2px solid var(--border-focus); outline-offset: 2px; }
 .history-search input:focus { outline: 0; }
+.history-tools { position: relative; }
+.history-filter-button { position: relative; display: grid; place-items: center; flex: none; width: 34px; min-height: 34px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer; }
+.history-filter-button:hover, .history-filter-button[aria-expanded="true"] { background: var(--bg-subtle); color: var(--text-main); }
+.history-filter-button .icon { width: 17px; height: 17px; }
+.history-filter-dot { position: absolute; top: 6px; right: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--primary); }
+.history-filter-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; display: grid; gap: 10px; width: 220px; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-surface); color: var(--text-main); box-shadow: var(--shadow-lg); }
+.history-filter-panel fieldset { display: grid; gap: 3px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.history-filter-panel legend { padding: 0 4px 4px; color: var(--text-muted); font-size: 11px; }
+.history-filter-panel button { min-height: 32px; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.history-filter-panel button:hover, .history-filter-panel button[aria-pressed="true"] { background: var(--primary-light); color: var(--primary); }
 .history-heading { margin: 20px 8px 8px; flex-shrink: 0; color: var(--text-muted); font-size: 12px; font-weight: 400; }
 .history-list { overflow: auto; flex: 1; min-height: 0; margin-inline: -5px; scrollbar-width: thin; }
 .history-list > p { font-size: 13px; padding: 8px 14px; line-height: 1.9; color: var(--text-muted); }

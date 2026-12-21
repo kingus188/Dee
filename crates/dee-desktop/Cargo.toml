@@ -1,0 +1,30 @@
+[package]
+name = "dee-desktop"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+dirs = "7"
+tao = "0.37"
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "signal", "time", "sync", "net"] }
+url = "2"
+wry = "0.57.1"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.31", features = ["signal"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.20", default-features = false }
+dee-core = { path = "../dee-core" }
+base64 = "0.22"
+sha2 = "0.10"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4"] }
+tempfile = "3"
+
+[dev-dependencies]
+tempfile = "3"
+axum = "0.8"

@@ -9,7 +9,7 @@
     "build": "tsc -b",
     "check": "tsc -b tsconfig.json tsconfig.test.json",
     "test": "pnpm run check && node --test dist-tests/*.test.js",
-    "start": "electron ."
+    "start": "cd ../.. && pnpm run desktop"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.9.0",

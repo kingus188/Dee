@@ -1,31 +1,32 @@
-# 配置参考（当前 main）
+# 配置参考
 
-本页基于 `.env.example`、`apps/server/src/config.ts`、`packages/features/src/tasks/index.ts`、`packages/channel-wechat/src/index.ts` 和 `compose.yaml` 的**当前主分支实现**。日报与 Daylight 待办使用 PostgreSQL；会话、设置、通知队列和其他 Agent 数据仍使用 SQLite。请按 [快速开始](GETTING_STARTED.md) 配置真实模型后启动。产品不提供模拟体验，`faux` 仅允许在自动化测试环境中使用。
+默认入口使用 Rust。使用 [运行与迁移手册](RUST.md) 核对服务器及桌面端能力。旧版扩展说明保留供升级比较。
 
 ## 环境变量
 
 模型连接统一由服务器管理员配置。桌面和浏览器的「连接与设置」仅填写后台服务器地址，并从服务器公布的模型目录中选择；界面和公开接口均不接受 Provider、供应商 Base URL、任意模型 ID 或 API Key。实例登录与模型凭据分开管理。
 
-单模型可使用 `LLM_API`、`LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY`。多模型使用 `LLM_MODELS_FILE` 指向服务器上的 JSON 文件；该文件应限制访问权限，并置于 Web 静态目录之外。配置结构见下方「服务器模型目录」。显式目录（包括空目录）优先，其次是完整有效的 `LLM_*` 单模型配置，再兼容已存在的 SQLite / 旧 JSON 配置。环境配置不再自动复制凭据到数据库。
+单模型可使用 `LLM_API=codex`、`LLM_BASE_URL`、`LLM_MODEL` 和 `LLM_API_KEY`。多模型使用 `LLM_MODELS_FILE` 指向权限受限、位于 Web 静态目录以外的 JSON 文件。显式目录优先，包括空目录。Rust 服务不读取旧模型库凭据。
 
-模型选择只保存目录标识，重启后台服务后生效。请先等待正在生成的回复结束再重启；会话与分叉后续使用所选模型，SDK 已保存的未完成生成请求仍可能引用旧模型。
+模型选择只保存目录标识，重启后台服务后生效。重启前请等待当前生成结束，已开始但未确认的请求将标为未答复。
 
 尚未配置模型时仍可打开工作台和设置页，整理待办、笔记及其他数据；模型生成和后台生成任务不会启动。管理员完成服务器配置并重启后，再重新读取模型列表。启用微信通道前需先完成服务器模型配置。
 
 公开模型接口只返回目录标识、显示名称、当前选择、当前生效项和是否等待重启，不返回供应商地址、协议或密钥。`POST /api/settings/model` 只接受 `{ "modelId": "目录标识" }`，HTTP 与 WebSocket 使用相同校验。
 
-为兼容历史部署，未提供服务器配置时继续读取 `DATA_DIR/agent.sqlite` 中原有模型连接，旧 `DATA_DIR/model-settings.json` 在成功写入 SQLite 后迁移删除。客户端只记录模型选择，不再修改这些连接或凭据。显式服务器配置优先于历史存储；历史记录仍应随数据目录和备份按凭据管理。
+Rust 仅从进程环境或 `LLM_MODELS_FILE` 加载模型配置，不会从旧数据库恢复连接凭据。
 
 | 变量 | 默认 / 示例 | 说明 |
 | --- | --- | --- |
-| `LLM_API` | `openai-completions` | 可选 `openai-completions` / `openai-responses` / `anthropic-messages` |
+| `LLM_API` | `codex` | Rust 服务只接受 `codex`，模型目录中的 `provider` 也须为 `codex` |
+| `DEE_CODEX_BIN` | `PATH` 中的原生 `codex` | 指定原生可执行文件，不能使用依赖 Node.js 的启动脚本 |
 | `LLM_BASE_URL` | 空 | 模型服务 API 地址，需填写服务商提供的完整 Base URL |
 | `DATABASE_URL` | `postgresql://...` | 日报与 Daylight 待办的业务数据库连接；生产环境使用独立业务账号，不要复用超级用户密码。Compose 内部默认地址为 `postgres`。 |
 | `LLM_API_KEY` | 空 | 实际 API Key，不提交到 Git |
 | `LLM_MODEL` | 空 | 模型 ID，须与 API 类型及服务商匹配 |
 | `LLM_MODELS_FILE` | 空 | 服务器模型目录 JSON 的路径；显式设置后以该文件为唯一可选目录，建议使用绝对路径和 `0600` 权限 |
-| `LLM_CONTEXT_WINDOW` | `128000` | 提供给模型目录的上下文窗口配置，并非真实配额保证 |
-| `LLM_MAX_TOKENS` | `8192` | 模型目录的最大输出 token 配置 |
+| `LLM_CONTEXT_WINDOW` | 旧版 | Rust 仅校验模型目录中的 `contextWindow`，不据此裁剪上下文 |
+| `LLM_MAX_TOKENS` | 旧版 | Rust 仅校验模型目录中的 `maxTokens`，不保证限制输出 |
 | `DEMO_PASSWORD` | 空 | HTTP Basic Auth 密码；默认生产模式必须配置，用户名固定 `demo`；验证后可建立浏览器会话。`AUTH_DISABLED=1` 时忽略此密码 |
 | `AUTH_DISABLED` | `0` | 仅显式设为 `1` 时启用自用免登录模式：首页、普通 HTTP API、网页 WebSocket 不验证密码或会话，旧认证头也不阻止访问；双端协作仍独立验证配对凭据。保留生产模式、同源校验、业务审批和独立通道令牌。服务监听 `0.0.0.0` 以支持容器代理；公网网页入口会允许匿名访问 |
 | `PEER_TOKEN` | 空 | 双端协作独立凭据，使用 32 个随机字节的 base64url 编码（43 字符）；授权 `/api/peers/*` 的 HTTP 请求及 `/api/peers/socket` 连接内认证，不授予普通业务接口或网页 `/api/socket` 的额外权限。自用免登录模式仍须验证此凭据，客户端按服务器地址加密保存，不提交到 Git |
@@ -35,32 +36,41 @@
 | `NOTIFY_MODE` | `errors` | `errors`：明确失败、结构化紧急或审批事件；`all`：也发成功/提醒/计划触发；`off`：不发送 |
 | `MAIL_ACCOUNT_FILE` | 空 | 后端复用现有账号 JSON 的路径（建议绝对路径）；桌面端不自动读取旧账号文件。不在网页配置密码 |
 | `WECHAT_ENABLED` | `0` | 是否启用微信入站转发；需同时启动 `wx-bot` profile |
-| `WECHAT_WEBHOOK_KEY` | 空 | 微信桥到 Node 的入站 Bearer token |
-| `WECHAT_SEND_TOKEN` | 空 | Node 到微信桥本地发送接口的令牌，必须与入站令牌不同 |
+| `WECHAT_WEBHOOK_KEY` | 空 | 微信桥到 Rust 服务的独立入站凭据 |
+| `WECHAT_SEND_TOKEN` | 空 | Rust 服务到微信桥的发送令牌，必须与入站凭据不同 |
+| `TEAMS_WECHAT_RECIPIENT` | 空 | Teams 摘要的目标微信 ID，必须与 `primary` 的入站绑定完全一致。留空禁止转发，不自动选择首位联系人 |
 | `WECHAT_SEND_URL` | `http://127.0.0.1:18790/v1/send` | 共用网络命名空间内的微信发送地址，通常不要更改 |
 | `OBSIDIAN_ROOT` | 空 | 只读 Obsidian 仓库根目录。留空时知识库工具会说明未启用，不影响聊天 |
 | `OBSIDIAN_ALLOW` | 空 | 额外允许的相对路径，用英文逗号分隔。默认已包含 AI学习、X灵感、VPS小白教程 |
 | `PI_OFFLINE` | 空 | 设为 `1` 时强制关闭微信通道、Teams 发送和 Webhook 通知，不受数据库里保存的配置影响。**用真实数据目录的副本做测试或调试时必须开启**，否则副本会连到真实的微信和 Teams |
-| `INVESTIGATE_REPOS` | 空 | 允许开发任务的本机仓库，`名称=绝对路径[#测试命令]`，逗号分隔，如 `erp=/Users/me/erp#pnpm test`。助手可在隔离 git worktree 里启动后台 Claude Code 排查修复（fix）或开发功能（feature），成果提交到新分支 `fix/pi-<id>` / `feat/pi-<id>`（工作目录 `$DATA_DIR/investigations/`），不推送、不发布。基于仓库当前 HEAD 的已提交代码；主仓库的 `node_modules` 会链接进去供测试使用；同时最多 2 个任务、单个预算 5 美元。你回复「确认合并 任务ID」后才会本地合并到仓库当前分支（仓库须无未提交改动）。完成通知走 Webhook，需 `NOTIFY_MODE=all`；微信回复令牌约 30 分钟过期，不能依赖微信推送完成消息 |
+| `INVESTIGATE_REPOS` | 空 | 源码仓库白名单，使用 `名称=绝对路径`，以英文逗号分隔。inspect 只读检查，develop 在隔离副本中编辑并生成本地分支。兼容 `#测试命令` 后缀，但只在受限副本和允许命令范围内运行 |
 | `TEAMS_CONFIG_DIR` | 空 | 后端 Teams 配置目录，含 `teams-forward-config.json`；未指定时不启用 Teams 同步、发送与转发 |
 | `API_ORIGIN` | `http://127.0.0.1:3000` | 独立 Web 固定代理上游，不含路径或凭据 |
 | `WEB_HOST` / `WEB_PORT` | `127.0.0.1` / `8080` | 独立 Web 监听地址与端口；容器中监听 `0.0.0.0` |
 | `ASSISTANT_SERVER_URL` | `http://127.0.0.1:3000` | 桌面客户端连接的后台服务器根地址；远程必须 HTTPS，不向地址内嵌凭据 |
 | `ASSISTANT_WEB_URL` | 空 | 兼容旧版桌面入口，仅在未设置 `ASSISTANT_SERVER_URL` 时使用；仍兼容独立 Web 网关 |
-| `INVESTIGATE_AGENT` | `codex` | 开发任务默认使用的编码 Agent，对话里也可以按任务指定（如“用 claude 做”）。可选：`codex`（通过 ACP 驱动）或 `claude`（Claude Code 的 `claude -p`）。Codex 会话请求 `workspace-write`，设置失败则不启动任务。所有 ACP 额外权限请求默认拒绝，包括 Git 和配置的测试命令；不能仅凭命令名给可写测试脚本、Git hooks/filters 或网络操作放权。适配器沙箱允许的正常工作仍可继续，受限操作会在报告中提示；当前后台流程没有人工审批入口，需用户人工检查未完成的测试/提交。实际隔离范围由所安装的 Codex/ACP 适配器及操作系统实现，不把 worktree 等同于安全沙箱。两种 Agent 都由服务进程持有，**服务重启会中断正在运行的任务**（分支上已提交的内容保留）。新增 Agent 只需在 `packages/features/src/investigate/agents.ts` 实现一个 runner |
-| `INVESTIGATE_CODEX_BIN` | `codex-acp` | ACP 适配器 `@agentclientprotocol/codex-acp`（建议固定版本 `npm i -g @agentclientprotocol/codex-acp@2.2.2`），需已登录 Codex；服务进程的 PATH 里要能找到，否则填绝对路径 |
-| `INVESTIGATE_CLAUDE_BIN` | `claude` | `INVESTIGATE_AGENT=claude` 时使用的 Claude Code 可执行文件；需已登录 |
-| `MATERIALS_ROOT` | `$DATA_DIR/materials` | 生产资料目录（Markdown），只读检索。路径含「归档」为归档、含「草稿」或「待确认」为草稿，只有其余文件算现行；建议每篇头部写明负责人和更新日期。启动时自动创建。也可以在对话里让助手记入资料：先存入「待确认」，你确认后转为现行，同名旧资料自动归档 |
+| `INVESTIGATE_AGENT` | `codex` | 开发任务默认使用 Codex。仓库检查可选 inspect，develop 只允许隔离副本和显式的本地合并确认 |
+| `MATERIALS_ROOT` | `$DATA_DIR/materials` | 生产资料 Markdown 目录，支持检索、草稿及展示后确认。请与服务静态目录分开 |
 
 另外，`PORT`（本地默认 `3000`）和 `DATA_DIR`（本地默认 `./data`、Docker 默认 `/data`）在代码中读取，可用于开发或容器环境；它们不是当前示例 `.env.example` 的主要部署配置。
 
 ### 业务数据库与旧数据迁移
 
-服务启动必须提供 `DATABASE_URL`。Compose 使用 `pgvector/pgvector:pg16`，不向宿主机发布数据库端口；API 通过内部地址 `postgres:5432` 连接。分别生成 `POSTGRES_ADMIN_PASSWORD` 与 `POSTGRES_APP_PASSWORD`，并将后者填入 `DATABASE_URL`；具体变量见 `.env.example`。初始化脚本仅在新数据卷首次启动时执行；已有卷需单独创建业务账号与 `vector` 扩展，修改环境变量不会重设数据库密码。
+`DATABASE_URL` 用于 PostgreSQL 待办、备忘和日报，未配置时相关接口返回 503。Compose 使用 `pgvector/pgvector:pg16`。当前 Rust 客户端只支持可信网络内的非 TLS 数据库连接。
 
-启动时自动将 `DATA_DIR/agent.sqlite` 的日报和 `DATA_DIR/daylight.sqlite` 的 Daylight 数据导入 PostgreSQL。保留项目、任务、排序、删除标记、历史导入标记、幂等动作结果，以及日报正文、版本和时间。每个源独立事务导入，冲突整体回滚；成功记录源路径标记，之后不重复导入，旧文件保留且不再写入业务数据。
+Rust 不自动导入旧 SQLite 业务数据。已有 PostgreSQL 业务表按 `assistant` schema 复用。旧库会话和个人记录使用 `--import-legacy`，旧库业务记录使用 `--import-business`。先停写并备份，详见[迁移说明](RUST.md#旧版数据)。
 
-测试使用 `NODE_ENV=test` 和 `DATABASE_URL` 指定的数据库；每个临时数据目录使用独立 schema。测试账号需有该数据库的 `CREATE` 权限；不要指向生产业务库。
+兼容测试使用 `NODE_ENV=test` 和专用 `DATABASE_URL`。Rust 的 PostgreSQL 集成测试使用独立的临时集群，需安装 PostgreSQL 命令行工具。
+
+### Codex 运行时
+
+服务端单模型配置省略 `LLM_API` 时使用 `codex`。上游须支持 `/responses` 流和严格 JSON Schema。旧目录中含其他协议时服务会拒绝启动，需另建 Codex 目录。
+
+部署镜像从锁定的 `@openai/codex-sdk` 依赖中提取原生 Codex CLI。Rust 直接调用 `codex exec --json`。TypeScript SDK 仅在兼容性测试路径运行。本地需要可执行的原生 `codex`，可用 `DEE_CODEX_BIN` 指定。
+
+服务用隔离临时目录启动只读 Codex 线程，不复用桌面登录态。Rust 生成本轮工具清单，验证返回的工具请求并回传结果。每轮最多发起 16 次生成。被强制终止时可能残留临时文件。
+
+带工具的回复经过结构校验后整段显示。每轮可能需要多次模型请求，费用以服务商账单为准。
 
 ### 服务器模型目录
 
@@ -71,7 +81,7 @@
   {
     "id": "primary",
     "name": "主模型",
-    "provider": "openai-completions",
+    "provider": "codex",
     "baseUrl": "https://your-provider.example/v1",
     "model": "your-model-id",
     "apiKey": "YOUR_OWN_KEY",
@@ -90,7 +100,7 @@
 **真实模型配置：**
 
 ```dotenv
-LLM_API=openai-completions
+LLM_API=codex
 LLM_BASE_URL=https://your-provider.example/v1
 LLM_API_KEY=YOUR_OWN_KEY
 LLM_MODEL=your-model-id
@@ -102,7 +112,7 @@ LLM_MODEL=your-model-id
 
 ```dotenv
 DEMO_PASSWORD=REPLACE_WITH_A_STRONG_RANDOM_PASSWORD
-LLM_API=openai-completions
+LLM_API=codex
 LLM_BASE_URL=https://your-provider.example/v1
 LLM_API_KEY=YOUR_OWN_KEY
 LLM_MODEL=your-model-id

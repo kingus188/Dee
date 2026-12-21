@@ -70,7 +70,7 @@ test("普通和生产启动拒绝模拟模型，自动化测试仍可使用", ()
 });
 
 test("缺少模型配置时聊天提示服务器配置和重启后端，不回退模拟剧本", async () => {
-  assert.equal(readConfig({}).model.api, "openai-completions");
+  assert.equal(readConfig({}).model.api, "codex");
   const directory = await mkdtemp(join(tmpdir(), "pi-setup-"));
   const service = await startServer(readConfig({ NODE_ENV: "test", PI_OFFLINE: "1", DATA_DIR: directory, PORT: "0", NOTIFY_MODE: "off" }));
   try {

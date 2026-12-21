@@ -19,7 +19,7 @@ export function ConversationHistory({ active, currentId, workingId, onOpen, onCl
   const panel = useRef<HTMLElement>(null);
   const [items, setItems] = useState<ConversationItem[]>([]), [query, setQuery] = useState("");
   const [bodySearch, setBodySearch] = useState(false);
-  const [older, setOlder] = useState(false), [archived, setArchived] = useState(false);
+  const [older, setOlder] = useState(false), [archived, setArchived] = useState(false), [filtersOpen, setFiltersOpen] = useState(false);
   const generation = useRef(0);
   const [error, setError] = useState(""), [ready, setReady] = useState(false), [revision, refresh] = useState(0);
   useEffect(() => {
@@ -70,17 +70,17 @@ export function ConversationHistory({ active, currentId, workingId, onOpen, onCl
   }
   const localRow = local && <ConversationHistoryRow href="#chat/local" title={local.title} source="本机" detail={local.detail ?? ""} current={local.current} status={local.status ?? (local.busy ? "running" : undefined)} onClick={event => { if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); local.open(); }} />;
   const localFound = !archived && local && `${local.title} 本机 ${local.detail ?? ""}`.toLocaleLowerCase().includes(needle);
+  const filterButton = <button className="history-filter-button" type="button" title="筛选" aria-label="筛选历史对话" aria-expanded={filtersOpen} aria-controls="history-filter-panel" onClick={() => setFiltersOpen(value => !value)}><Icon name="sliders-horizontal" />{(bodySearch || archived) && <span className="history-filter-dot" aria-hidden="true" />}</button>;
+  const filterPanel = filtersOpen && <div className="history-filter-panel" id="history-filter-panel" role="dialog" aria-label="历史筛选" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setFiltersOpen(false); } }}>
+    <fieldset><legend>搜索范围</legend><button type="button" aria-pressed={!bodySearch} onClick={() => setBodySearch(false)}>标题</button><button type="button" aria-pressed={bodySearch} onClick={() => setBodySearch(true)}>消息内容</button></fieldset>
+    <fieldset><legend>对话范围</legend><button type="button" aria-pressed={!archived} onClick={() => { setArchived(false); setOlder(false); }}>未归档</button><button type="button" aria-pressed={archived} onClick={() => { setArchived(true); setOlder(false); }}>已归档</button></fieldset>
+  </div>;
   return <aside ref={panel} id="conversation-history" className="conversation-history" hidden={!active} aria-label="历史对话">
-    <ConversationHistoryContent query={query} onQuery={setQuery} onClose={onClose} source={source} onAssistant={onAssistant} onTeams={onTeams} onNew={onNew} newDisabled={newDisabled} bottom={<>
+    <ConversationHistoryContent query={query} onQuery={setQuery} onClose={onClose} source={source} onAssistant={onAssistant} onTeams={onTeams} onNew={onNew} newDisabled={newDisabled} filterButton={filterButton} filterPanel={filterPanel} bottom={<>
       {localFound && local?.busy && <details className="history-working" open><summary>{local.status === "waiting" ? "等待确认" : "运行中"}<span>1</span><Icon name="chevron-right" /></summary>{localRow}</details>}
       {working && <details className="history-working" open><summary>运行中<span>1</span><Icon name="chevron-right" /></summary>{row(working)}</details>}
       {!needle && history.length > 6 && <button className="history-older" type="button" aria-expanded={older} onClick={() => setOlder(value => !value)}><span>{older ? "收起更早的对话" : "显示更早的对话"}</span><span>{history.length - 6}</span><Icon name={older ? "chevron-down" : "chevron-right"} /></button>}
     </>}>
-      <div className="history-archive-filter" role="group" aria-label="Search scope"><button type="button" aria-pressed={!bodySearch} onClick={() => setBodySearch(false)}>Title</button><button type="button" aria-pressed={bodySearch} onClick={() => setBodySearch(true)}>Messages</button></div>
-      <div className="history-archive-filter" role="group" aria-label="对话列表范围">
-        <button type="button" aria-pressed={!archived} onClick={() => { setArchived(false); setOlder(false); }}>当前对话</button>
-        <button type="button" aria-pressed={archived} onClick={() => { setArchived(true); setOlder(false); }}>Archived</button>
-      </div>
       {bodySearch ? <ConversationSearch query={query} archived={archived} /> : <>
       {localFound && !local?.busy && <section aria-label="本机对话"><h2 className="history-heading">本机</h2>{localRow}</section>}
       {!ready && !error && <p role="status">正在读取历史…</p>}

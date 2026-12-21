@@ -107,6 +107,8 @@ function addCandidate(store: ReturnType<typeof openEpisodeStore>, source: string
 }
 
 test("ACL-filtered search and open items fill from later bounded pages", async t => {
+  // Keep the eligible December row newer than the fixture's Date.now() rows.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 10, 30) });
   const f = await fixture(t);
   for (let i = 0; i < 20; i++) addCandidate(f.store, "conv:3", `2027-01-${String(i + 1).padStart(2, "0")}T00:00:00.000Z`, "teams");
   addCandidate(f.store, "conv:5", "2026-12-01T00:00:00.000Z", "desktop");

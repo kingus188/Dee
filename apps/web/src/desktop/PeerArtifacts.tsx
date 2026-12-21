@@ -11,10 +11,18 @@ export function PeerArtifacts({ id, canShare, bridge }: { id: string; canShare: 
     finally { setBusy(false); }
   }
   if (!bridge.listArtifacts) return null;
+  async function save(file: string) {
+    setBusy(true); setError("");
+    try { await bridge.saveArtifact!(id, file); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Artifact download unavailable"); }
+    finally { setBusy(false); }
+  }
   return <section aria-label="Result files">
     <button type="button" className="header-button" disabled={busy} onClick={() => void load()}>Result files</button>
     {canShare && bridge.shareArtifact && <button type="button" className="header-button" disabled={busy} onClick={() => void load(true)}>Share selected file</button>}
     {error && <p role="alert">{error}</p>}
-    {items.map(item => <p key={item.id}><a href={item.downloadUrl} download={item.name}>{item.name}</a> · {item.size} bytes · {item.status}<br /><code title={item.deviceId}>SHA256 {item.sha256}</code></p>)}
+    {items.map(item => <p key={item.id}>{bridge.saveArtifact
+      ? <button type="button" className="text-button" disabled={busy} onClick={() => void save(item.id)}>{item.name}</button>
+      : <a href={item.downloadUrl} download={item.name}>{item.name}</a>} · {item.size} bytes · {item.status}<br /><code title={item.deviceId}>SHA256 {item.sha256}</code></p>)}
   </section>;
 }

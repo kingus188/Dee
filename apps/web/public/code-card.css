@@ -11,12 +11,12 @@
 .md .code-card pre code { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; white-space: pre; }
 .code-line-numbers { position: sticky; left: 0; flex-shrink: 0; padding: 12px 8px 12px 12px; text-align: right; user-select: none; color: var(--text-muted); background: var(--bg-subtle); border-right: 1px solid var(--border); }
 .code-line-numbers > span { display: block; }
-.code-card .hljs-comment, .code-card .hljs-quote { color: var(--text-muted); font-style: italic; }
-.code-card .hljs-keyword, .code-card .hljs-selector-tag, .code-card .hljs-literal, .code-card .hljs-type { color: var(--purple); }
-.code-card .hljs-string, .code-card .hljs-regexp, .code-card .hljs-addition { color: var(--success); }
-.code-card .hljs-number, .code-card .hljs-attr, .code-card .hljs-symbol { color: var(--warning-text); }
-.code-card .hljs-title, .code-card .hljs-built_in, .code-card .hljs-section { color: var(--primary); }
-.code-card .hljs-deletion { color: var(--danger); }
+:is(.code-card, .terminal-step) :is(.hljs-comment, .hljs-quote) { color: var(--text-muted); font-style: italic; }
+:is(.code-card, .terminal-step) :is(.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type) { color: var(--purple); }
+:is(.code-card, .terminal-step) :is(.hljs-string, .hljs-regexp, .hljs-addition) { color: var(--success); }
+:is(.code-card, .terminal-step) :is(.hljs-number, .hljs-attr, .hljs-symbol) { color: var(--warning-text); }
+:is(.code-card, .terminal-step) :is(.hljs-title, .hljs-built_in, .hljs-section) { color: var(--primary); }
+:is(.code-card, .terminal-step) .hljs-deletion { color: var(--danger); }
 @media (max-width: 600px) { .md .code-card-scroll { max-height: 260px; } }
 
 .code-show-all { display: block; width: 100%; border: 0; border-top: 1px solid var(--border); padding: 7px; font: inherit; color: var(--primary); background: var(--bg-subtle); cursor: pointer; }

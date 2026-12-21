@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("desktopAgent", {
   newSession: () => ipcRenderer.invoke("desktop:agent:new-session"),
   answerApproval: (input: unknown) => ipcRenderer.invoke("desktop:agent:answer-approval", input),
   send: (input: unknown) => ipcRenderer.invoke("desktop:agent:send", input),
+  openFile: (input: unknown) => ipcRenderer.invoke("desktop:agent:open-file", input),
   peerSessions: (node?: string) => ipcRenderer.invoke("desktop:agent:peer-sessions", node),
   readPeerSession: (input: unknown) => ipcRenderer.invoke("desktop:agent:read-peer-session", input),
   cancelPeer: (id: string) => ipcRenderer.invoke("desktop:agent:cancel-peer", id),
