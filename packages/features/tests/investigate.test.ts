@@ -19,8 +19,10 @@ test("排查：只接受已配置仓库，在 worktree 分支里运行 claude �
 		const repo = join(root, "repo");
 		const run = (...args: string[]) => execFileSync("git", ["-C", repo, ...args], { stdio: "pipe" });
 		execFileSync("git", ["init", "-q", repo]);
+		run("config", "user.name", "t");
+		run("config", "user.email", "t@t");
 		await writeFile(join(repo, "a.txt"), "bug\n");
-		run("add", "."); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init");
+		run("add", "."); run("commit", "-qm", "init");
 		// 假 claude：在当前分支提交一处修复并输出报告。
 		const bin = join(root, "fake-claude");
 		await writeFile(bin, '#!/bin/sh\necho fixed > a.txt\ngit add a.txt\ngit -c user.name=t -c user.email=t@t commit -qm fix\necho "根因：a.txt:1"\n');
