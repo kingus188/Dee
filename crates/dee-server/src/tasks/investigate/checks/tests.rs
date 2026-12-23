@@ -1,5 +1,5 @@
 use super::*;
-use std::{fs, os::unix::fs::symlink, time::Duration};
+use std::{fs, os::unix::fs::symlink};
 use tempfile::tempdir;
 
 #[test]
@@ -145,6 +145,7 @@ print('also private',file=sys.stderr)
 #[tokio::test]
 async fn timeout_and_drop_stop_running_tests() {
     use nix::{errno::Errno, sys::signal::kill, unistd::Pid};
+    use std::time::Duration;
     let dir = tempdir().unwrap();
     let args = arguments("sleep 30").unwrap();
     let timed = sandbox::execute(dir.path(), &args, Duration::from_millis(120)).await;
