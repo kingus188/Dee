@@ -1,8 +1,10 @@
 import type { AttachmentSummary } from "./attachments.js";
 import type { Reminder } from "./tasks.js";
 
+export type ConversationStatus = "active" | "waiting" | "completed";
 export type ConversationItem = {
   id: number; title: string; createdAt: string; archivedAt?: string | null;
+  status?: ConversationStatus; archivingAt?: string | null;
   channel?: string; forkOf?: number; forkAtEntry?: number;
 };
 export type ServerInfo = { pid: number; startedAt: string; boots: number; model: string; api: string; configured: boolean };
@@ -37,6 +39,8 @@ export type ConversationNotes = { todos: { text: string; done: boolean }[]; memo
 export type NotesEditRequest = { notes: ConversationNotes; base: ConversationNotes };
 export type ConversationView = {
   conversationId: number; entries: ViewEntry[]; live: LiveView; busy: boolean; inbox: number;
+  readOnly?: boolean;
+  status?: ConversationStatus; archivedAt?: string | null; archivingAt?: string | null;
   /** Display source of this Dee conversation, not an external inbox or a send permission. */
   channel?: string;
   notes: ConversationNotes;
@@ -46,3 +50,7 @@ export type ConversationView = {
 export type MessageRequest = { text?: string; requestId?: string; mode?: "steer" | "followUp"; attachments?: import("./attachments.js").AttachmentInput[] };
 export type MessageResponse = { submissionId: number };
 export type MessageStatus = MessageResponse & { status: "queued" | "placed" | "done" | "unanswered"; entryId?: number };
+
+export type ConversationSearchQuery = { query: string; status?: ConversationStatus; archived?: boolean; after?: number; before?: number; cursor?: string; limit?: number };
+export type ConversationSearchHit = { conversation: Pick<ConversationItem, "id" | "title" | "createdAt">; entryId: number; messageId: string; role: "user" | "assistant"; snippet: string; timestamp?: number; href: string };
+export type ConversationSearchResult = { items: ConversationSearchHit[]; nextCursor: string | null; scanned: number; warning: string };

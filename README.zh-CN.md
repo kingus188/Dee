@@ -1,12 +1,18 @@
-# Dee · 小 D
+# <img src="apps/desktop/assets/icon.png" width="46" alt=""> Dee · 小 D
 
-**有自己的形象，记得你的约定，把交代的事情继续做完。**
+**一个可以自己部署的个人 AI 助手。** 你可以告诉小 D 一条工作约定，在网页或桌面端查看它的来源，也可以在约定失效时撤回它。服务端使用 Rust，接入 Codex 后还可以对话、安排后台任务和验收结果。
 
-小 D 是一个可以自托管的个人 AI 助手，提供 Electron 桌面端和 Web 界面，可接入微信 iLink 与 Teams 消息。你通过对话交代事情，它用动态形象呈现工作状态，记住偏好、回顾历史、安排提醒，并在后台处理需要时间的任务。
+[35 秒演示](docs/showcase/memory.mp4) · [本机试用](#本机运行) · [English](README.md) · [配置说明](docs/CONFIGURATION.md) · [桌面端](apps/desktop/README.md) · [架构与开发](docs/ARCHITECTURE.md)
 
-项目名称为 **Dee**，基于 [Pi Durable](https://github.com/earendil-works/pi) 构建。数字形象负责表达，持久化 Agent 负责执行：关闭网页后，服务端仍可继续工作；服务重启后，可恢复的任务从持久化状态继续运行。
+### 一条约定过期了，怎么办？
 
-[English](README.md) · [快速开始](docs/GETTING_STARTED.md) · [桌面程序](apps/desktop/README.md) · [配置说明](docs/CONFIGURATION.md) · [架构与开发](docs/ARCHITECTURE.md)
+> 检查合同时，如果缺少验收日期，请先列出缺项，等我补齐后再算付款截止日。
+
+在「更多 → 长期记忆」手动保存这条约定，刷新后打开详情。点击「撤回记忆」，当前版本变为 2，历史版本保留原文。下图来自本机独立数据目录，全程无需调用模型。
+
+[![小 D 长期记忆界面，当前版本已撤回，历史版本仍可查阅](docs/showcase/memory.png)](docs/showcase/memory.mp4)
+
+**版本说明** · 这里介绍 dev 分支的单用户实验版。下方功能清单包含旧版能力，升级前请核对[迁移范围和数据限制](docs/RUST.md)。旧 SQLite 历史需手动导入。
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-43853d?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![CI](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml/badge.svg)](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml)
@@ -53,13 +59,13 @@
 | “帮我查一下 Teams 里还有哪些消息没回复。” | 检索服务端已采集的 Teams 消息；需要配置账号及相应权限 |
 | “看看今天有哪些 Outlook 邮件，读一下张三那封报价。” | 公司 Microsoft 365 收件箱只读查询与正文读取；可复用现有公司账号配置或在设置页交互授权 |
 
-网页左侧「日报」支持按日期用 Tiptap 编辑 Markdown、预览、保存和查看历史，一天一篇，可补写或修改。日报不需要配置模型，保存到业务 PostgreSQL；切换导航保留未保存草稿，刷新或关闭前仍需点击「保存日报」。多个页面同时修改时会阻止旧版本覆盖，保留当前正文供复制、重新读取后合并。旧版 SQLite 中的日报会在首次启动时自动导入，导入成功后保留原文件作为备份。
+网页左侧「日报」支持按日期用 Open Markdown Lane 编辑 Markdown、预览、保存和查看历史，一天一篇，可补写或修改。日报不需要配置模型，保存到业务 PostgreSQL；切换导航保留未保存草稿，刷新或关闭前仍需点击「保存日报」。多个页面同时修改时会阻止旧版本覆盖，保留当前正文供复制、重新读取后合并。旧版 SQLite 中的日报会在首次启动时自动导入，导入成功后保留原文件作为备份。
 
 Outlook 邮件由后端统一同步，桌面端和浏览器使用同一缓存。后端可用 `MAIL_ACCOUNT_FILE` 指定公司账号文件；首次无邮件配置时自动连接，后续尊重暂停与断开。也可在「设置 → Outlook 邮件」使用设备代码交互登录（支持 MFA）。首次同步近 30 天收件箱，不提醒历史邮件；之后约每分钟增量同步，Web 显示横幅，桌面端经 API 轮询弹系统通知。不发送、不改变已读、不下载附件。详见[邮件配置与限制](docs/CONFIGURATION.md#outlook--microsoft-365-邮件当前工作区)。
 
-网页支持多会话、会话分叉、流式回复，以及图片和文本附件。左侧「Daylight 待办」「任务与提醒」「长期记忆」「笔记」「本机技能」是固定管理页面，不展示聊天记录或聊天输入框。笔记、记忆、远程技能记录、提醒、计划、后台任务说明、日报和 Daylight 备注统一使用 Tiptap 文档编辑器，支持嵌套列表与任务清单、表格单元格编辑、公式、代码高亮、图片及脚注。可在正文直接输入 Markdown，也可编辑当前块的语法或切换全文源码；表格支持 Tab 切格，笔记支持快捷保存。
+网页支持多会话、会话分叉、流式回复，以及图片和文本附件。左侧「Daylight 待办」「任务与提醒」「长期记忆」「笔记」「本机技能」是固定管理页面，不展示聊天记录或聊天输入框。笔记、记忆、远程技能记录、提醒、计划、后台任务说明、日报和 Daylight 备注统一使用 Open Markdown Lane 文档编辑器，支持嵌套列表与任务清单、表格单元格编辑、公式、代码高亮、图片及脚注。可在正文直接输入 Markdown，也可编辑当前块的语法或切换全文源码；表格支持 Tab 切格，笔记支持快捷保存。
 
-打开、阅读或切换编辑模式不会重写原文；未修改的正文块保留原始 Markdown，修改过的结构按 Markdown 输出。源码中的换行与空白修改会精确保留，撤销可回到最初原文。本机技能管理的是当前电脑的技能文件，远程技能记录保留独立入口。提醒、后台任务和笔记归属当前会话，Daylight 待办、记忆和远程技能记录归属个人空间；切换导航保留草稿，刷新或关闭前需保存。实现、验收与原文边界详见 [Tiptap 统一编辑说明](docs/TIPTAP_UNIFIED_EDITOR.md)。
+打开、阅读或切换编辑模式不会重写原文；编辑操作直接更新 Markdown，未修改行保留原始换行符，撤销可回到最初原文。源码中的换行与空白修改会精确保留。本机技能管理的是当前电脑的技能文件，远程技能记录保留独立入口。提醒、后台任务和笔记归属当前会话，Daylight 待办、记忆和远程技能记录归属个人空间；切换导航保留草稿，刷新或关闭前需保存。来源、接入契约与验证记录详见 [Lane 编辑器接入说明](docs/LANE_EDITOR.md)。
 
 Daylight 提供项目、四列看板、列表、日历、优先级、截止日期、标签、子任务、拖动排序和富文本备注，界面与 Agent 工具读写同一份全局数据。嵌入页共用小 D 主导航和蓝色主题，内部只保留待办视图、项目及存储设置；面包屑与连接状态、任务中心、帮助整合为单层工作栏，不再叠加聊天首页页头。其他管理页使用白底紧凑页头，聊天首页保留网格背景。窄屏通过「打开导航」展开待办导航。数据保存在业务 PostgreSQL 中；不与原 Daylight 应用实时同步。旧版 `daylight.sqlite` 仅作为一次性导入来源。待办详情可「交给小D执行」并查看关联结果；成功结果进入待确认，由本人决定完成。启动时将旧会话待办一次性迁入对应的「历史待办」项目，保留完成状态与原文，笔记仍保留在原会话；重复启动不会重复导入。
 
@@ -85,12 +91,11 @@ Daylight 提供项目、四列看板、列表、日历、优先级、截止日�
 
 ## 本机运行
 
-需要 **Node.js ≥ 22.19**、pnpm 12.9.1 和 Git；聊天与后台任务还需要可用的真实模型服务。
+长期记忆体验只需本机 SQLite，服务会自动建库。需要当前稳定版 Rust、Node.js ≥ 22.19、pnpm 12.9.1 和 Git。聊天需要原生 Codex CLI 和支持 Responses 的模型。待办、备忘和日报需要 PostgreSQL。
 
 ```bash
-git clone https://github.com/kingus188/Dee.git
+git clone --branch dev https://github.com/kingus188/Dee.git
 cd Dee
-corepack enable
 pnpm install --frozen-lockfile
 ```
 
@@ -98,20 +103,20 @@ pnpm install --frozen-lockfile
 
 ```bash
 pnpm run build
-pnpm run start:api
+DATA_DIR=./data/first-run target/debug/dee-server
 ```
 
 **独立 Web 网关（可选）：** 在另一个终端运行 `pnpm run start:web`，打开 **http://127.0.0.1:8080**；`API_ORIGIN` 指定其连接的后台。
 
-**桌面端：** 保持后台运行，再运行 `pnpm run desktop`。默认直接连接上述后台地址；可用 `ASSISTANT_SERVER_URL` 指向已部署后台，或在桌面菜单「连接设置」中修改后台服务器地址。旧的 `ASSISTANT_WEB_URL` 仍作兼容入口。
+**桌面端**　运行 `pnpm run desktop` 连接现有服务，或用 `ASSISTANT_SERVER_URL` 指定地址。`pnpm run desktop --local` 启动独立的本机服务。
 
 模型由服务器管理员通过 `LLM_MODELS_FILE` 配置目录，也保留 `LLM_*` 单模型环境变量。桌面与浏览器仅设置后台地址，并从服务器提供的目录中选择模型；Provider、供应商 Base URL、上游模型 ID 和 API Key 均在服务器端管理。选择保存后重启后台生效，无需重启桌面客户端。未配置模型时仍可整理待办、笔记及日报；聊天和生成任务等待服务器完成模型配置。旧版 SQLite 配置保留为兼容来源，详见 [配置说明](docs/CONFIGURATION.md)。
 
-产品不提供模拟体验或无模型回复。旧模拟会话及未记录模型的历史会话会保留，正式聊天使用新的真实模型会话。
+未配置模型时仍能读取已有会话，模型相关请求会返回明确错误。
 
-支持 `openai-completions`、`openai-responses` 和 `anthropic-messages` 三类接口。具体模型、图片理解能力、费用和数据处理方式由所选服务商决定。知识库、通知和微信接入需要单独配置，见 [配置说明](docs/CONFIGURATION.md)。
+Rust 通过官方原生 Codex CLI 执行请求，要求 Responses 流和结构化输出。模型目录只接受 `codex`。已开始但没有确认结果的对话在重启后标为未答复，避免重复执行工具。详见[配置说明](docs/CONFIGURATION.md#codex-运行时)。
 
-桌面端仅保存客户端连接配置，不创建助手数据库。关闭窗口或退出桌面应用不停止后端任务；macOS 关闭窗口后仍可接收桌面通知，完全退出则停止客户端轮询。打包命令为 `pnpm run desktop:package`，产物位于 `dist/desktop/`，只含桌面代码和图标，不含后端、网页或微信二进制；目前没有分发签名、公证和自动更新。旧桌面数据不会自动迁移，切换前按[桌面程序](apps/desktop/README.md)选择后端数据目录。
+`pnpm run desktop:package` 在 macOS 生成 `dist/desktop/Dee.app`，包含桌面壳、本机服务和网页资源，采用本地临时签名。直接打开应用会运行本机服务，内置 SDK 随附的原生 Codex CLI。已有 `ASSISTANT_SERVER_URL` 时连接指定服务器。
 
 ## 让小 D 持续运行
 
@@ -154,22 +159,23 @@ docker compose ps
 
 ## 开发与扩展
 
-技术栈：**TypeScript / React / Electron / Node.js / Pi Durable 1.3.0 / PostgreSQL（pgvector）/ SQLite / WebSocket**。使用 pnpm workspaces、`tsc` 和 esbuild；网页构建已包含在现有 build 命令中。业务待办与日报使用 PostgreSQL，Agent 会话、设置、通知队列及其他持久化数据仍使用 SQLite。
+React 界面沿用 TypeScript 和 esbuild。默认服务和桌面壳使用 Cargo 构建，运行时不需要 Node.js。
 
 | 目录 | 职责 |
 | --- | --- |
 | `apps/web` | 小 D 的数字形象、对话和交互界面 |
-| `apps/desktop` | Electron API 客户端、连接配置与系统通知 |
-| `apps/server` | API、数据、任务调度与消息通道集成 |
+| `crates/dee-desktop` | Wry 系统 WebView 和本机服务生命周期 |
+| `crates/dee-server` | API、Codex、任务调度、数据与通道 |
 | `packages/contracts` | 前后端共同使用的协议类型 |
-| `packages/runtime` | 模型接入、会话与持久化运行时 |
-| `packages/features` | 记忆、技能、资料、知识检索、提醒、任务和 Teams 工具 |
-| `packages/channel-wechat` | 微信消息适配与持久发送队列 |
+| `crates/dee-core` | Rust 任务状态与转换 |
+| `crates/dee-web` | 静态资源、HTTP 与 WebSocket 网关 |
+| `crates/dee-wechat` | 可选的微信 iLink 桥，沿用 `wx-bot` 服务名 |
+| `apps/server`、`apps/desktop` 和旧 `packages` | 原 TypeScript 实现，保留兼容性测试 |
 | `tests/integration` | 跨模块接口与恢复行为验证 |
 
 ```bash
 pnpm run check
-pnpm --recursive --workspace-concurrency=1 run build
+pnpm run build
 pnpm test
 ```
 
@@ -187,6 +193,8 @@ pnpm test
 
 ## 开源与致谢
 
-本项目基于 [xiaomoBoy/pi-durable-assistant](https://github.com/xiaomoBoy/pi-durable-assistant) 继续开发，现作为独立仓库维护，保留原作者版权声明。持久化能力由 [Pi Durable](https://github.com/earendil-works/pi) 提供。
+本项目基于 [xiaomoBoy/pi-durable-assistant](https://github.com/xiaomoBoy/pi-durable-assistant)，保留原版权声明。旧版持久化使用 [Pi Durable](https://github.com/earendil-works/pi)。
 
 采用 [MIT 许可证](LICENSE)。本项目并非 Pi Durable、微信或模型服务商的官方产品。
+
+个人空间的笔记独立存储在 PostgreSQL，不再随当前会话切换。旧会话笔记会一次性导入并保留原 SQLite 数据；迁移、部署和恢复边界见 [笔记存储说明](docs/NOTES_STORAGE.md)。

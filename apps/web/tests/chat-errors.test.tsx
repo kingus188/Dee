@@ -23,10 +23,17 @@ test("模型错误使用中文摘要，原文折叠且重试只交回草稿", as
   assert.deepEqual(drafts, ["who are you?"]);
 });
 
-test("重试成功收起旧错误，失败记录仍保留在处理过程", () => {
-  const html = renderToStaticMarkup(<ChatThread view={view([...failed, { id: 3, kind: "assistant", text: "我是小 D" }])} />);
-  assert.doesNotMatch(html, /role="alert"/);
-  assert.match(html, /我是小 D/); assert.match(html, /turn-activities/); assert.match(html, /overloaded/);
+test("重试成功收起旧错误，失败记录仍保留在处理过程", async t => {
+  const { dom } = await mount(t, <ChatThread view={view([...failed, { id: 3, kind: "assistant", text: "我是小 D" }])} />);
+  // Exercise the browser-only module loading boundary after JSDOM is installed.
+  await act(async () => { await import("../dist/chat/ExecutionSteps.js"); });
+  const doc = dom.window.document;
+  assert.equal(doc.querySelector('[role="alert"]'), null);
+  assert.match(doc.querySelector(".assistant-bubble")!.textContent!, /我是小 D/);
+  const header = doc.querySelector<HTMLElement>('.turn-activities [role="button"]')!;
+  assert.equal(header.getAttribute("aria-expanded"), "false");
+  await act(async () => header.click());
+  assert.match(doc.querySelector(".model-error-details pre")!.textContent!, /overloaded/);
 });
 test("重试过程中不残留失败警告，后续再次失败只显示最新错误", () => {
   assert.doesNotMatch(renderToStaticMarkup(<ChatThread view={view(failed, true)} />), /role="alert"/);

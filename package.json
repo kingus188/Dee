@@ -3,21 +3,22 @@
   "productName": "Dee",
   "version": "0.1.0",
   "private": true,
-  "description": "基于 Pi Durable 的网页版个人 Agent：断点恢复、记事本、子 Agent、定时计划、任务中心和微信通道",
+  "description": "Dee 个人助手，Rust 服务与桌面端、Codex 执行和 React 界面",
   "type": "module",
   "engines": {
     "node": ">=22.19.0"
   },
   "scripts": {
-    "build": "tsc -b && node .build/scripts/build.js",
-    "check": "tsc -b && node .build/scripts/check-boundaries.js",
-    "test": "pnpm run build && NODE_ENV=test node --experimental-vm-modules --test packages/*/dist-tests/*.test.js apps/*/dist-tests/*.test.js tests/dist/*.test.js",
-    "start": "pnpm run build && node apps/server/dist/main.js",
-    "start:web": "pnpm --filter @assistant/web run build && tsc -b scripts && node .build/scripts/web-server.js",
-    "start:api": "pnpm --filter @assistant/server run build && node apps/server/dist/main.js",
+    "build": "pnpm --filter @assistant/web run build && cargo build --locked -p dee-server -p dee-web",
+    "check": "cargo check --locked --workspace --all-targets && tsc -b && node .build/scripts/check-boundaries.js",
+    "test": "cargo test --workspace --locked && pnpm run test:compat",
+    "test:compat": "tsc -b && node .build/scripts/build.js && NODE_ENV=test node --experimental-vm-modules --test packages/*/dist-tests/*.test.js apps/*/dist-tests/*.test.js tests/dist/*.test.js",
+    "start": "pnpm --filter @assistant/web run build && cargo run --locked -p dee-server",
+    "start:web": "pnpm --filter @assistant/web run build && cargo run --locked -p dee-web",
+    "start:api": "cargo run --locked -p dee-server",
     "dev": "pnpm run build && sh scripts/dev.sh",
-    "desktop": "pnpm --filter @assistant/desktop run build && pnpm --filter @assistant/desktop start",
-    "desktop:package": "pnpm --filter @assistant/desktop run build && tsc -b scripts && node .build/scripts/desktop-package.js"
+    "desktop": "pnpm --filter @assistant/web run build && cargo build --locked -p dee-server && cargo run --locked -p dee-desktop --",
+    "desktop:package": "pnpm --filter @assistant/web run build && cargo build --release --locked -p dee-desktop -p dee-server && sh scripts/package-native.sh"
   },
   "devDependencies": {
     "@assistant/channel-wechat": "workspace:*",

@@ -49,7 +49,7 @@ test("空对话安静欢迎，进行中状态不会误显示空白欢迎", async
   assert.equal(mounted.dom.window.document.querySelector(".response-copy"), null);
   await mounted.render(<ChatThread view={{ ...view, busy: true }} />);
   assert.equal(mounted.dom.window.document.querySelector(".chat-welcome"), null);
-  assert.ok(mounted.dom.window.document.querySelector('[aria-label="正在回复"]'));
+  assert.match(mounted.dom.window.document.querySelector('[role="status"]')!.textContent!, /思考中/);
 });
 
 test("历史面板只在打开时聚焦，不因父组件重绘抢走焦点", async t => {

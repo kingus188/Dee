@@ -25,8 +25,7 @@ test("React 对话按轮次展示、工具折叠、流式回复且内容经过�
   } as ConversationView;
   const html = renderToStaticMarkup(<ChatThread view={view} />);
   assert.match(html, /data-turn-id="1"/);
-  assert.match(html, /<details class="turn-activities">/);
-  assert.match(html, /有步骤未完成|正在处理/);
+  assert.match(html, /1 步未完成/);
   assert.match(html, /已完成 <strong>整理<\/strong>/);
   assert.match(html, /正在<strong>回复<\/strong>/);
   assert.doesNotMatch(html, /<img src=x|<script>/);

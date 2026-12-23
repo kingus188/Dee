@@ -90,6 +90,12 @@ test("密度使用有上下限的宽高规则，移动断点与交互一致，�
 test("桌面历史收起为 76px 图标栏，展开时导航横排在历史栏顶部", async () => {
   const css = await readFile(new URL("../public/prototype.css", import.meta.url), "utf8");
   assert.match(css, /\.workspace-primary-nav \{ flex-direction: row;/);
+  const expanded = css.match(/@media \(min-width: 901px\) \{\n  #mascot-card\.app-layout \{([\s\S]+?)\n  \}/)?.[1];
+  assert.ok(expanded);
+  assert.match(expanded, /> \.sidebar \{[^}]*inset: 0 auto auto 0;/, "展开时导航固定在顶部而不是底部");
+  assert.match(expanded, /\.conversation-history \{ padding-top: var\(--header-height\); \}/, "历史列表为顶部导航留出空间，不再预留底部空白");
+  assert.match(expanded, /\.workspace-personal-nav \{ top: calc\(100% \+ 4px\); bottom: auto;/, "更多菜单从顶部导航向下展开");
+  assert.match(css, /\[data-desktop="darwin"\]:has\(\.conversation-sidebar\[data-expanded="true"\]\) > \.sidebar \{ padding-left: 96px; \}/, "macOS 顶部导航避开原生窗口按钮");
   const folded = css.match(/:has\(\.conversation-sidebar\[data-expanded="false"\]\) \{([\s\S]+?)\n  \}/)?.[1];
   assert.ok(folded);
   assert.match(folded, /--rail-width: 76px;/);
@@ -135,6 +141,23 @@ test("短窗口的指令选择只滚动菜单，不移动页面或已聚焦的�
   await render(<><textarea id="focused-draft" /><CommandMenu {...menuProps} selected={0} /></>);
   assert.equal(menu.scrollTop, 30);
   assert.equal(doc.activeElement, draft);
+});
+
+test("执行目标和模型与发送按钮共用工具栏，不额外占据输入框底部一行", async t => {
+  const { dom } = await mount(t, <Composer {...props} execution={<button type="button">本机 · Pi</button>} />);
+  const doc = dom.window.document, actions = doc.querySelector(".composer-actions")!;
+  assert.ok(actions.contains(doc.querySelector(".composer-execution")), "执行控件必须在发送工具栏内");
+  assert.equal(doc.querySelector(".composer-main")?.lastElementChild, actions);
+  assert.equal(actions.lastElementChild?.id, "btn-send", "发送按钮保持在工具栏末尾");
+});
+
+test("附件、执行控件和发送按钮保持在同一网格行并对齐底边", async () => {
+  const css = await readFile(new URL("../public/prototype.css", import.meta.url), "utf8");
+  const rule = (selector: string) => css.match(new RegExp(`& \\.${selector} \\{([^}]+)\\}`))?.[1] ?? "";
+  assert.match(rule("composer-main"), /align-items: end;/, "不同高度的附件和操作区不能按中心对齐");
+  assert.match(rule("attach-button"), /grid-row: 2;/);
+  assert.match(rule("composer-actions"), /grid-row: 2;/);
+  assert.match(rule("composer-actions"), /align-items: flex-end;/, "发送按钮也必须对齐较高的执行控件底边");
 });
 
 test("微信提示与附件有独立容器，快捷菜单和输入不在该滚动区域内", async t => {

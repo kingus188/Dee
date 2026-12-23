@@ -1,5 +1,5 @@
 import { createModels, createProvider, envApiKeyAuth } from "@earendil-works/pi-ai";
-import type { Model } from "@earendil-works/pi-ai";
+import type { Model, ProviderStreams } from "@earendil-works/pi-ai";
 import type { FauxResponseStep } from "@earendil-works/pi-ai/providers/faux";
 export type ModelConfig = { api: string; baseUrl: string; model: string; apiKey: string; contextWindow: number; maxTokens: number };
 const API_LOADERS = {
@@ -8,7 +8,7 @@ const API_LOADERS = {
 	"anthropic-messages": async () => (await import("@earendil-works/pi-ai/api/anthropic-messages.lazy")).anthropicMessagesApi(),
 };
 
-export async function createModelCatalog(config: ModelConfig, fauxResponse?: FauxResponseStep) {
+export async function createModelCatalog(config: ModelConfig, fauxResponse?: FauxResponseStep, codex?: ProviderStreams) {
 	const models = createModels({ authContext: { env: async (name) => name === "LLM_API_KEY" ? config.apiKey : undefined, fileExists: async () => false } });
 	if (config.api === "faux") {
 		const { fauxProvider } = await import("@earendil-works/pi-ai/providers/faux");
@@ -18,13 +18,15 @@ export async function createModelCatalog(config: ModelConfig, fauxResponse?: Fau
 		models.setProvider(faux.provider);
 		return { models, agentModel: { provider: "faux", modelId: "faux-1" }, label: "faux（自动化测试）", configured: true };
 	}
-	const loadApi = Object.hasOwn(API_LOADERS, config.api) ? API_LOADERS[config.api as keyof typeof API_LOADERS] : undefined;
+	const loadApi = config.api === "codex" && codex ? () => codex :
+		Object.hasOwn(API_LOADERS, config.api) ? API_LOADERS[config.api as keyof typeof API_LOADERS] : undefined;
 	if (!loadApi) throw new Error(`不支持的 LLM_API：${config.api}`);
 	if (!config.baseUrl || !config.model || !config.apiKey) return { models, agentModel: { provider: "demo", modelId: "unconfigured" }, label: "未配置模型", configured: false };
-	const model: Model<"openai-completions" | "openai-responses" | "anthropic-messages"> = {
+	type Protocol = keyof typeof API_LOADERS | "codex";
+	const model: Model<Protocol> = {
 		id: config.model,
 		name: config.model,
-		api: config.api as "openai-completions" | "openai-responses" | "anthropic-messages",
+		api: config.api as Protocol,
 		provider: "demo",
 		baseUrl: config.baseUrl,
 		reasoning: false,

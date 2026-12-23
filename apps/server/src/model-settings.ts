@@ -6,7 +6,7 @@ import type { ModelSettings } from "@assistant/contracts";
 import { HttpError } from "./errors.js";
 
 type CatalogEntry = { id: string; name: string; config: ModelConfig };
-const providers = ["openai-completions", "openai-responses", "anthropic-messages"];
+const providers = ["codex", "openai-completions", "openai-responses", "anthropic-messages"];
 const defaults = { contextWindow: 128000, maxTokens: 8192 };
 
 function field(input: Record<string, unknown>, name: string, limit: number): string {
@@ -113,7 +113,7 @@ export async function openModelSettings(dataDir: string, fallback: ModelConfig, 
   }
   const entries = catalog;
   const activeModel = selectedModel;
-  const active = { ...(entries.find(entry => entry.id === activeModel)?.config ?? { api: "openai-completions", baseUrl: "", model: "", apiKey: "", ...defaults }) };
+  const active = { ...(entries.find(entry => entry.id === activeModel)?.config ?? { api: "codex", baseUrl: "", model: "", apiKey: "", ...defaults }) };
   const secrets = new Set([fallback.apiKey, ...entries.map(entry => entry.config.apiKey)].filter(Boolean));
   let closed = false;
   function get(): ModelSettings {

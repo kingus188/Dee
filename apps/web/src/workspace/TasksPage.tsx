@@ -1,11 +1,13 @@
+import { ResultFiles } from "../tasks/ResultFiles.js";
 import { useEffect, useRef, useState } from "react";
 import type { Management, Reminder, Schedule } from "@assistant/contracts";
 import { request } from "../api/request.js";
 import { MarkdownEditor } from "../editor/MarkdownEditor.js";
 import { managementCards } from "../tasks/management.js";
 import { CalendarFields, calendarRule, timingDraft } from "../tasks/CalendarFields.js";
+import { RunDetails } from "../tasks/RunDetails.js";
 import { ExecutionHistory } from "../tasks/ExecutionHistory.js";
-import { renderMarkdown } from "../chat/markdown.js";
+import { MarkdownContent } from "../chat/MarkdownContent.js";
 import { errorMessage, mayDiscard, useUnsavedChanges } from "./editing.js";
 
 type Selection = { kind: "schedules"; item: Schedule } | { kind: "reminders"; item: Reminder };
@@ -17,13 +19,19 @@ export function TasksPage({ owner, active }: { owner: number; active: boolean })
   const [pending, setPending] = useState(false), [error, setError] = useState(""), [feedback, setFeedback] = useState("");
   const [editing, setEditing] = useState(false);
   const busy = useRef(false), requestId = useRef(crypto.randomUUID());
+  const currentOwner = useRef(owner), loadSequence = useRef(0);
+  currentOwner.current = owner;
   const dirty = editing && (text !== (selected?.item.text ?? "") || minutes !== initialTiming.minutes || every !== initialTiming.every || JSON.stringify(timing) !== initialCalendar);
   useUnsavedChanges(dirty);
   async function load() {
-    try { setData(await request<Management>(`/api/conversations/${owner}/management`)); setReady(true); }
-    catch (error) { setError(errorMessage(error)); }
+    const version = ++loadSequence.current;
+    try {
+      const next = await request<Management>(`/api/conversations/${owner}/management`);
+      if (owner !== currentOwner.current || version !== loadSequence.current) return;
+      setData(next); setReady(true);
+    } catch (error) { if (owner === currentOwner.current && version === loadSequence.current) setError(errorMessage(error)); }
   }
-  useEffect(() => { if (active) void load(); }, [active, owner]);
+  useEffect(() => { setData({ schedules: [], reminders: [], background: [] }); setReady(false); setFeedback(""); setError(""); if (active) void load(); return () => { loadSequence.current++; }; }, [active, owner]);
   function select(value: Selection | null) {
     if (busy.current || !mayDiscard(dirty)) return;
     const nextMinutes = value ? String(Math.max(1, Math.ceil((((value.kind === "schedules" ? value.item.nextAt : value.item.at) ?? Date.now()) - Date.now()) / 60000))) : "10";
@@ -53,11 +61,11 @@ export function TasksPage({ owner, active }: { owner: number; active: boolean })
     } catch (error) { setError(errorMessage(error)); }
     finally { busy.current = false; setPending(false); }
   }
-  async function manage(path: string, body: { revision: number } | Record<string, never> = {}) {
+  async function manage(path: string, body: Record<string, unknown> = {}) {
     if (busy.current) return;
     busy.current = true; setPending(true); setError("");
-    try { await request(path, body); setFeedback("操作已完成"); await load(); }
-    catch (error) { setError(errorMessage(error)); }
+    try { await request(path, body); if (owner === currentOwner.current) { setFeedback("操作已完成"); await load(); } }
+    catch (error) { if (owner === currentOwner.current) setError(errorMessage(error)); }
     finally { busy.current = false; setPending(false); }
   }
   const cards = managementCards(data, String(owner));
@@ -66,15 +74,17 @@ export function TasksPage({ owner, active }: { owner: number; active: boolean })
   const invalidCalendar = !timing.time || !timing.timeZone.trim() || (timing.mode === "weekly" && !timing.weekdays.length) || (timing.mode === "monthly" && (!Number.isInteger(timing.monthDay) || timing.monthDay < 1 || timing.monthDay > 31));
   return <div className="workspace-content-page">
     <header className="workspace-library-toolbar"><div><h2>任务与提醒</h2><p className="workspace-muted">当前会话 #{owner}</p></div><button className="text-button" type="button" disabled={pending} onClick={() => select(null)}>新增安排</button></header>
+    <ResultFiles />
     <section className="workspace-records" aria-label="任务列表">
       {!ready && !error && <p role="status">正在读取…</p>}
       {ready && !cards.length && !editing && <div className="workspace-content-empty"><h2>还没有安排</h2><p>点击「新增安排」，创建提醒、计划或后台任务。</p></div>}
       {cards.map(card => {
         const schedule = data.schedules.find(item => card.key === `schedule:${item.id}`), reminder = data.reminders.find(item => card.key === `reminder:${item.id}`);
         const runs = (data.executions ?? []).filter(run => card.key === `${run.kind}:${run.taskId}`);
-        return <article className="workspace-task" key={card.key}><header><h3>{card.title}</h3><span>{card.status}</span></header><article className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.text) }} /><p className="workspace-muted">{card.meta}</p>
-          {card.details && <details><summary>执行结果</summary><article className="md" dangerouslySetInnerHTML={{ __html: renderMarkdown(card.details) }} /></details>}
-          {(schedule || runs.length > 0) && <details><summary>逐次执行记录（{runs.length}）</summary><ExecutionHistory runs={runs} /></details>}
+        return <article className="workspace-task" key={card.key}><header><h3>{card.title}</h3><span>{card.status}</span></header><article className="md"><MarkdownContent text={card.text} /></article><p className="workspace-muted">{card.meta}</p>
+          {!card.runs?.length && card.details && <details><summary>执行结果</summary><article className="md"><MarkdownContent text={card.details} /></article></details>}
+          {!card.runs?.length && (schedule || runs.length > 0) && <details><summary>逐次执行记录（{runs.length}）</summary><ExecutionHistory runs={runs} /></details>}
+          {!!card.runs?.length && <section aria-label="逐次执行与验收">{card.runs.map(run => <RunDetails key={run.id + run.revision} run={run} pending={pending} onAction={action => { if (action.kind === "request") void manage(action.path, action.body); }} />)}</section>}
           <div className="workspace-record-actions">
             {schedule && (schedule.status === "active" || schedule.status === "paused") && <button type="button" disabled={pending} onClick={() => select({ kind: "schedules", item: schedule })}>编辑计划</button>}
             {reminder?.status === "scheduled" && <button type="button" disabled={pending} onClick={() => select({ kind: "reminders", item: reminder })}>编辑提醒</button>}
@@ -87,7 +97,7 @@ export function TasksPage({ owner, active }: { owner: number; active: boolean })
     {editing && <section className="workspace-edit-form" aria-label="任务编辑" aria-busy={pending}>
       <header className="workspace-edit-heading"><h2>{selected ? "编辑安排" : "新增安排"}</h2><button className="text-button" type="button" disabled={pending} onClick={cancel}>取消编辑</button></header>
       <label>安排类型<select value={kind} disabled={pending || selected !== null} onChange={event => setKind(event.target.value as typeof kind)}><option value="reminders">提醒</option><option value="schedules">计划任务</option><option value="background">后台任务</option></select></label>
-      <MarkdownEditor key={selected ? `${selected.kind}:${selected.item.id}` : "new"} label="任务正文" value={text} onChange={setText} disabled={pending} />
+      <MarkdownEditor key={selected ? `${selected.kind}:${selected.item.id}` : "new"} documentId={`tasks:${owner}:${selected ? `${selected.kind}:${selected.item.id}` : `new:${kind}`}`} label="任务正文" value={text} onChange={setText} disabled={pending} />
       {kind === "schedules" && <CalendarFields value={timing} onChange={setTiming} disabled={pending} />}
       {kind !== "background" && !calendarMode && <div className="workspace-timing"><label>{selected ? "从现在起几分钟后重新安排" : "几分钟后执行"}<input type="number" min="0.25" max={kind === "reminders" ? 1440 : 525600} step="0.25" value={minutes} disabled={pending} onChange={event => setMinutes(event.target.value)} /></label>{kind === "schedules" && <label>重复间隔（分钟，0 为单次）<input type="number" min="0" max="525600" step="1" value={every} disabled={pending} onChange={event => setEvery(event.target.value)} /></label>}</div>}
       <p className="workspace-muted">{kind === "reminders" ? "到时发送提醒，不调用模型生成。" : kind === "background" ? "保存后立即启动模型任务；运行中的说明只读，可在列表停止。" : "到时由模型执行正文中的任务，逐次保留结果；修改会重新安排执行时间。"}</p>

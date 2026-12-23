@@ -83,11 +83,13 @@ test("工具过程仍默认折叠，等待状态包含身份且不显示虚假�
     { id: 1, kind: "user", text: "查找资料" },
     { id: 2, kind: "assistant", text: "", toolCalls: [{ id: "a", name: "fetch_page", args: {} }] },
   ], { tools: [{ name: "fetch_page", callId: "a", status: "running" }] })} />), doc = dom.window.document;
-  assert.equal(doc.querySelector<HTMLDetailsElement>(".turn-activities")!.open, false);
-  assert.match(doc.querySelector('[role="status"]')!.textContent!, /正在执行/);
-  assert.equal(doc.querySelector(".assistant-identity strong")!.textContent, "Dee");
+  // Exercise the browser-only module loading boundary after JSDOM is installed.
+  await act(async () => { await import("../dist/chat/ExecutionSteps.js"); });
+  assert.equal(doc.querySelector('.turn-activities [role="button"]')!.getAttribute("aria-expanded"), "false");
+  assert.match(doc.querySelector('[role="status"]')!.textContent!, /正在执行：阅读网页/);
+  assert.equal(doc.querySelectorAll('[role="status"]').length, 1, "等待状态与过程摘要不能重复出现");
+  assert.equal(doc.querySelector(".execution-identity")!.textContent, "Dee");
   assert.equal(doc.querySelector("time"), null);
-  assert.equal(doc.querySelector('[aria-label="正在执行"]')!.className, "activity-status activity-running");
 });
 
 test("助手独立历史仍显示日期，空对话保持欢迎页，流式卡片忽略传入旧时间", () => {

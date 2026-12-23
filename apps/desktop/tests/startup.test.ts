@@ -14,7 +14,11 @@ type MenuItem = { id?: string; label?: string; submenu?: MenuItem[]; click?: () 
 
 async function desktop(options: { notificationsSupported?: boolean; offline?: boolean; invalidEnvironment?: boolean; brokenPin?: boolean; noSavedConnection?: boolean; connectionError?: boolean; environment?: Record<string, string>; lan?: boolean; lanLoadFails?: boolean } = {}) {
   const windows: FakeWindow[] = [];
-  const state = { offline: options.offline ?? false, notifications: 0, errors: 0, storageName: "", edits: [] as string[] };
+  let agentRegistered = false;
+  let agentWindow: (() => FakeWindow | undefined) | undefined;
+  let agentRequest: ((path: string) => Promise<unknown>) | undefined;
+  let localProtocolRegistered = false;
+  const state = { offline: options.offline ?? false, notifications: 0, errors: 0, storageName: "", keychainReads: 0, edits: [] as string[], agentCloses: 0, quitCalls: 0 };
   const handlers = new Map<string, (...args: unknown[]) => unknown>();
   const saved: { config: { url: string; username?: string }; secret?: string }[] = [];
   let menu: MenuItem[] | null = [];
@@ -26,8 +30,9 @@ async function desktop(options: { notificationsSupported?: boolean; offline?: bo
     destroyed = false;
     urls: string[] = [];
     webContents = Object.assign(new EventEmitter(), {
-      url: "", mainFrame: { url: "" },
+      url: "", mainFrame: { url: "" }, session: { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} },
       getURL: () => this.webContents.url,
+      getTitle: () => "",
       setWindowOpenHandler: () => {},
       copy: () => state.edits.push("copy"), cut: () => state.edits.push("cut"), paste: () => state.edits.push("paste"),
       selectAll: () => state.edits.push("selectAll"), undo: () => state.edits.push("undo"), redo: () => state.edits.push("redo"),
@@ -36,6 +41,11 @@ async function desktop(options: { notificationsSupported?: boolean; offline?: bo
       super(); this.visible = options.show !== false; windows.push(this);
     }
     async loadURL(url: string) {
+      if (!url.startsWith("file:")) assert.equal(agentRegistered, true, "Agent IPC must be ready before App loads");
+      if (url.startsWith("dee:")) {
+        assert.equal(this.options.webPreferences?.partition, "persist:desktop-web");
+        assert.equal(localProtocolRegistered, true, "dee handler must belong to the workspace session");
+      }
       this.urls.push(url); this.webContents.url = url; this.webContents.mainFrame.url = url;
       if ((state.offline && url.startsWith("https:")) || (options.lanLoadFails && url.startsWith("https://192.168.31.5:3443"))) {
         this.webContents.emit("did-fail-load", {}, -109, "ERR_ADDRESS_UNREACHABLE", url, true);
@@ -56,17 +66,22 @@ async function desktop(options: { notificationsSupported?: boolean; offline?: bo
   }
   const paths = new Map<string, string>([["appData", "/synthetic-app-data"]]);
   const app = Object.assign(new EventEmitter(), {
+    commandLine: { getSwitchValue: () => "" },
     name: "Pi Durable Assistant", setName(name: string) { this.name = name; },
     requestSingleInstanceLock: () => true, whenReady: () => { state.storageName = app.name; return Promise.resolve(); }, isReady: () => true,
     getPath: (name: string) => paths.get(name) ?? "/synthetic-desktop-state",
     setPath: (name: string, path: string) => { paths.set(name, path); },
-    quit() {}, dock: { setIcon() {} },
+    quit() { state.quitCalls++; }, dock: { setIcon() {} },
   });
   const web = {
+    protocol: { handle(scheme: string) { assert.equal(scheme, "dee"); localProtocolRegistered = true; } },
     setCertificateVerifyProc() {}, setPermissionRequestHandler() {}, setPermissionCheckHandler() {},
     webRequest: { onBeforeSendHeaders(handler: typeof headersHook) { headersHook = handler; } }, fetch: async () => new Response(),
   };
+  let openServer: ((hash?: string) => Promise<void>) | undefined;
   const electron = {
+    get safeStorage(): never { state.keychainReads++; throw new Error("System keychain must not be accessed"); },
+    protocol: { registerSchemesAsPrivileged() {}, handle() {} }, net: { fetch: async () => new Response() },
     app, BrowserWindow: FakeWindow,
     dialog: { showErrorBox() { state.errors++; } },
     ipcMain: { handle(name: string, handler: (...args: unknown[]) => unknown) { handlers.set(name, handler); } },
@@ -80,6 +95,7 @@ async function desktop(options: { notificationsSupported?: boolean; offline?: bo
     exports: {}, URL, Buffer, console, setImmediate,
     process: { platform: "darwin", env: options.invalidEnvironment ? { ASSISTANT_WEB_URL: "invalid" } : options.environment ?? {} },
     require(specifier: string) {
+      if (specifier === "./agent-ipc.js") return { registerDesktopAgent: async (input: { openServer(hash?: string): Promise<void>; getWindow(): FakeWindow | undefined; request(path: string): Promise<unknown> }) => { openServer = input.openServer; agentWindow = input.getWindow; agentRequest = input.request; agentRegistered = true; return { close: async () => { state.agentCloses++; } }; } };
       if (specifier === "electron") return electron;
       if (specifier === "./skills/catalog.js") return { LocalSkillCatalog: class {} };
       if (specifier === "./skills-ipc.js") return { registerLocalSkills() {} };
@@ -94,15 +110,75 @@ async function desktop(options: { notificationsSupported?: boolean; offline?: bo
     },
   }, { filename: fileURLToPath(entry) });
   await flush(); await flush();
+  // Observe startup itself; never destroy or replace a workspace on behalf of the app.
   const main = () => windows.filter(w => !w.destroyed && w.options.title !== "连接 Dee").at(-1)!;
   const settings = () => windows.filter(w => !w.destroyed && w.options.title === "连接 Dee");
   const openSettings = () => main().webContents.emit("before-input-event", { preventDefault() {} }, { meta: true, key: ",", type: "keyDown" });
-  return { app, windows, main, settings, openSettings, state, handlers, flush, saved, headersHook,
+  return { openServer, agentWindow, agentRequest, app, windows, main, settings, openSettings, state, handlers, flush, saved, headersHook,
     menu: () => menu,
     mailStatus: () => handlers.get("desktop:notification-status")!({ sender: main().webContents, senderFrame: main().webContents.mainFrame }),
     reportMailStatus: (status: unknown) => reportMailStatus?.(status),
   };
 }
+
+test("quit waits for windows to close before stopping Agent and repeated quit cannot bypass cleanup", async () => {
+  const desktopApp = await desktop();
+  let prevented = 0;
+  const event = { preventDefault() { prevented++; } };
+  desktopApp.app.emit("before-quit", event);
+  assert.equal(prevented, 0, "normal window close and unsaved-change handling must run first");
+  assert.equal(desktopApp.state.agentCloses, 0, "cancelled window closure must leave Agent available");
+  desktopApp.main().close();
+  desktopApp.app.emit("will-quit", event);
+  desktopApp.app.emit("will-quit", event);
+  assert.equal(prevented, 2, "every quit request must wait for the same cleanup");
+  assert.equal(desktopApp.state.agentCloses, 1);
+  assert.equal(desktopApp.state.quitCalls, 0);
+  await desktopApp.flush();
+  assert.equal(desktopApp.state.quitCalls, 1);
+  desktopApp.app.emit("will-quit", event);
+  assert.equal(prevented, 2, "the final quit is allowed after cleanup");
+  assert.equal(desktopApp.state.agentCloses, 1);
+});
+
+test("device credential lookup never accesses the system keychain", async () => {
+  const desktopApp = await desktop();
+  assert.ok(desktopApp.agentRequest);
+  await assert.rejects(desktopApp.agentRequest("/api/peers/bootstrap"));
+  assert.equal(desktopApp.state.keychainReads, 0);
+});
+
+test("startup and server navigation use one workspace with its local Agent bridge", async () => {
+  const d = await desktop({ lan: true });
+  const local = d.main();
+  assert.equal(local.webContents.getURL(), "https://192.168.31.5:3443");
+  assert.equal(d.agentWindow!(), local);
+  await d.openServer!("#tasks");
+  assert.equal(d.windows.length, 1);
+  const server = d.main();
+  assert.equal(local, server); assert.equal(local.destroyed, false);
+  assert.equal(server.webContents.getURL(), "https://192.168.31.5:3443/#tasks");
+  const count = d.windows.length;
+  server.minimize();
+  await d.openServer!("#notes");
+  assert.equal(d.main(), server); assert.equal(d.windows.length, count);
+  assert.equal(server.isMinimized(), false); assert.equal(server.isVisible(), true);
+  assert.equal(server.webContents.getURL(), "https://192.168.31.5:3443/#notes");
+  await d.openServer!();
+  assert.equal(server.webContents.getURL(), "https://192.168.31.5:3443/#notes");
+  assert.equal(local.destroyed, false);
+});
+
+test("server navigation reports offline state and retries when the network returns", async () => {
+  const d = await desktop({ offline: true });
+  const local = d.main();
+  await assert.rejects(d.openServer!("#tasks"), /服务器未连接/);
+  assert.equal(local.destroyed, false);
+  d.state.offline = false;
+  await d.openServer!("#activity");
+  assert.equal(d.main().webContents.getURL(), "https://assistant.example/#activity");
+  assert.equal(local.destroyed, false);
+});
 
 test("LAN detection changes only the active route, preserves the configured server and scopes credentials", async () => {
   const d = await desktop({ lan: true });
@@ -207,13 +283,17 @@ for (const event of ["activate", "second-instance"]) {
   });
 }
 
-test("startup network failure stays in a visible main window with retry, not a settings popup", async () => {
+test("startup network failure loads the offline App in the same workspace with settings available", async () => {
   const d = await desktop({ offline: true });
   assert.equal(d.settings().length, 0);
   assert.equal(d.main().isVisible(), true);
-  const page = decodeURIComponent(d.main().urls.at(-1)!);
-  assert.match(page, /重新连接/); assert.match(page, /https:\/\/assistant.example/);
-  d.state.offline = false; await d.main().loadURL("https://assistant.example");
+  assert.equal(d.main().webContents.getURL(), "dee://local/");
+  assert.equal(d.agentWindow!(), d.main());
+  assert.equal(d.windows.length, 1);
+  d.handlers.get("desktop:connection-open")!({ sender: d.main().webContents, senderFrame: d.main().webContents.mainFrame });
+  assert.equal(d.settings().length, 1);
+  d.settings()[0]!.close();
+  d.state.offline = false; await d.main().loadURL("https://assistant.example"); await flush(); await flush();
   assert.equal(d.state.notifications, 1);
   assert.equal(d.settings().length, 0);
 });
@@ -233,7 +313,7 @@ test("failed manual retry returns to the main window rather than reopening setti
   await d.handlers.get("desktop:connection-retry")!({ sender: settings.webContents, senderFrame: settings.webContents.mainFrame });
   assert.equal(d.main().isVisible(), true);
   assert.equal(d.settings().length, 0);
-  assert.match(decodeURIComponent(d.main().urls.at(-1)!), /重新连接/);
+  assert.equal(d.main().webContents.getURL(), "dee://local/");
 });
 
 for (const options of [{ invalidEnvironment: true }, { brokenPin: true }, { environment: { ASSISTANT_SERVER_URL: "invalid", ASSISTANT_WEB_URL: "https://legacy.example" } }]) {
@@ -252,9 +332,15 @@ test("subframe errors, aborted loads, and stale windows leave the current main w
   assert.equal(d.settings().length, 0);
   d.openSettings(); const settings = d.settings()[0]!;
   await d.handlers.get("desktop:connection-retry")!({ sender: settings.webContents, senderFrame: settings.webContents.mainFrame });
+  old.close(); d.app.emit("activate"); await d.flush(); await d.flush();
   const current = d.main();
+  const urls = [...current.urls];
   old.webContents.emit("did-fail-load", {}, -109, "old main", "https://assistant.example", true);
   assert.equal(d.main(), current); assert.equal(current.isVisible(), true);
+  assert.deepEqual(current.urls, urls);
+  for (const name of ["desktop:connection-open", "desktop:server-connect", "desktop:notification-status"]) {
+    assert.throws(() => d.handlers.get(name)!({ sender: old.webContents, senderFrame: old.webContents.mainFrame }), /Untrusted/);
+  }
   assert.equal(d.settings().length, 0);
 });
 
@@ -299,9 +385,25 @@ test("settings page switches the native server without carrying previous credent
   assert.equal(d.saved[0]!.config.username, undefined);
   assert.equal(d.saved[0]!.secret, undefined);
   await d.flush(); await d.flush();
-  assert.equal(original.isDestroyed(), true);
+  assert.equal(original.isDestroyed(), false);
+  assert.equal(d.main(), original);
   assert.ok(d.main().urls.includes("https://backend.example"));
-  assert.throws(() => d.handlers.get("desktop:server-connect")!(event, "https://stale.example"), /Untrusted server connection window/);
+  const stale = { sender: {}, senderFrame: original.webContents.mainFrame };
+  assert.throws(() => d.handlers.get("desktop:server-connect")!(stale, "https://stale.example"), /Untrusted server connection window/);
+});
+
+test("offline workspace reconnects to the same configured server without replacing its window", async () => {
+  const d = await desktop();
+  const current = d.main();
+  current.webContents.mainFrame.url = "dee://local/#settings";
+  const before = current.urls.length;
+  const result = d.handlers.get("desktop:server-connect")!({ sender: current.webContents, senderFrame: current.webContents.mainFrame }, "https://assistant.example") as { ok: boolean };
+  assert.equal(result.ok, true);
+  await d.flush(); await d.flush();
+  assert.equal(d.main(), current);
+  assert.ok(current.urls.length > before);
+  assert.equal(current.urls.at(-1), "https://assistant.example");
+  assert.equal(d.saved.length, 0, "重连同一服务器不能清除原账号配置");
 });
 
 test("server switch only accepts a trusted top frame and a valid backend root", async () => {
@@ -349,18 +451,19 @@ test("unsupported native notifications do not claim shared deliveries and leave 
   assert.equal(d.state.notifications, 0);
 });
 for (const noSavedConnection of [false, true]) {
-  test(`connection read failure never navigates to a backend or falls back to another app (${noSavedConnection})`, async () => {
+  test(`connection read failure skips backend and opens the offline workspace (${noSavedConnection})`, async () => {
     const d = await desktop({ connectionError: true, noSavedConnection });
     assert.equal(d.settings().length, 0);
-    assert.ok(d.main().urls.every(url => url.startsWith("data:")));
-    assert.match(decodeURIComponent(d.main().urls.at(-1)!), /连接读取失败/);
-    assert.doesNotMatch(decodeURIComponent(d.main().urls.at(-1)!), /href=/);
+    assert.ok(d.main().urls.every(url => url.startsWith("file:") || url === "dee://local/"));
+    assert.equal(d.main().urls.at(-1), "dee://local/");
+    assert.match(new URL(d.main().urls.find(url => url.startsWith("file:"))!).searchParams.get("message")!, /连接读取失败/);
     let prevented = false;
     d.main().webContents.emit("will-navigate", { preventDefault: () => { prevented = true; } }, noSavedConnection ? "http://127.0.0.1:3000" : "https://assistant.example");
     assert.equal(prevented, true);
     d.main().close(); d.app.emit("activate"); await d.flush(); await d.flush();
-    assert.ok(d.main().urls.every(url => url.startsWith("data:")));
-    d.openSettings(); const settings = d.settings()[0]!;
+    assert.equal(d.main().urls.at(-1), "dee://local/");
+    assert.ok(d.main().urls.every(url => url.startsWith("file:") || url === "dee://local/"));
+    await d.openServer?.(); d.openSettings(); const settings = d.settings()[0]!;
     const event = { sender: settings.webContents, senderFrame: settings.webContents.mainFrame };
     assert.equal((d.handlers.get("desktop:connection-save")!(event, { url: "https://assistant.example", username: "fixture", password: "fixture" }) as { ok: boolean }).ok, true);
     await d.handlers.get("desktop:connection-retry")!(event);

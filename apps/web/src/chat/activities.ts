@@ -6,7 +6,7 @@ const labels: Record<string, string> = {
   remind_me: "设置提醒", schedule_task: "安排计划", delegate: "委派任务", delegate_background: "后台处理",
   propose_memory: "整理记忆", propose_skill: "整理技能", read_skill: "读取技能", search_knowledge: "检索知识库", read_knowledge: "阅读知识库",
 };
-export const activityLabel = (name: string) => labels[name] ?? "执行步骤";
+export const activityLabel = (name: string) => labels[name] ?? (name || "执行步骤");
 
 export function toolActivities(entries: ViewEntry[], live: RunningTool[], busy: boolean): ToolActivity[] {
   const activities = new Map<string, ToolActivity>();

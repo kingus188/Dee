@@ -1,12 +1,18 @@
-# Dee · Xiao D
+# <img src="apps/desktop/assets/icon.png" width="46" alt=""> Dee · Xiao D
 
-**A familiar face, a memory of your preferences, and an assistant that keeps working.**
+**A self-hosted personal AI assistant with a memory you can inspect and revise.** Manage preferences on the web or desktop. Connect Codex to the Rust server to chat, delegate work and review results.
 
-Xiao D is a self-hosted personal AI assistant with an Electron desktop app and a web workspace. It can connect to WeChat iLink and Teams, and can read Microsoft 365 mail when configured. Give it work through conversation, see its current state through an animated avatar, keep long-term context under your control, and let durable tasks continue in the background.
+[35-second walkthrough](docs/showcase/memory.mp4) · [Run locally](#run-locally) · [简体中文](README.zh-CN.md) · [Configuration](docs/CONFIGURATION.md) · [Desktop](apps/desktop/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Resident Agent contracts](docs/RESIDENT_AGENT_CONTRACTS.md)
 
-The project, **Dee**, is built on [Pi Durable](https://github.com/earendil-works/pi). The avatar communicates activity; the durable Agent runtime handles execution. Work can continue after you close the browser, and recoverable tasks resume from persisted state after a server restart.
+### What happens when a rule expires?
 
-[简体中文](README.zh-CN.md) · [Getting started](docs/GETTING_STARTED.md) · [Desktop app](apps/desktop/README.md) · [Configuration](docs/CONFIGURATION.md) · [Architecture](docs/ARCHITECTURE.md)
+> When reviewing a contract, ask me for the missing acceptance date before calculating the payment deadline.
+
+Open **更多 → 长期记忆** (More → Memory), save the rule and refresh. Open the entry and choose **撤回记忆** (Withdraw). Version 2 now shows the withdrawal. Expand **历史版本** to inspect the original text. This local walkthrough uses a fresh data directory and requires no model calls.
+
+[![Dee showing a withdrawn memory and its previous version](docs/showcase/memory.png)](docs/showcase/memory.mp4)
+
+**Version note** · This page covers the experimental single-user Rust build on dev. The feature inventory below includes legacy behavior. Check the [migration guide](docs/RUST.md) before upgrading. Existing SQLite history requires an explicit import.
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-43853d?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![CI](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml/badge.svg)](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml)
@@ -53,9 +59,9 @@ These examples require a real model. Results depend on the selected model and th
 | “Which Teams messages still need my reply?” | Search Teams messages collected by the backend; account configuration and permissions are required |
 | “Show me today’s Outlook mail and read Zhang’s quotation.” | Query and read mail from the configured Microsoft 365 inbox; this is read-only |
 
-The web interface supports multiple conversations, conversation forks, streamed replies, and image and text attachments. The fixed workspace pages are Today, Daylight tasks, notifications, long-term memory, notes, local skills, daily reports, tasks and reminders, and settings. They do not display a chat composer. Notes, memories, remote skill records, reminders, schedules, background task instructions, daily reports and Daylight notes use the shared Tiptap document editor with Markdown source editing, nested lists and task lists, tables, formulas, code highlighting, images and footnotes.
+The web interface supports multiple conversations, conversation forks, streamed replies, and image and text attachments. Personal workspace notes are stored independently in PostgreSQL, with one-time migration of legacy conversation notes; see [notes storage and recovery](docs/NOTES_STORAGE.md). The fixed workspace pages are Today, Daylight tasks, notifications, long-term memory, notes, local skills, daily reports, tasks and reminders, and settings. They do not display a chat composer. Notes, memories, remote skill records, reminders, schedules, background task instructions, daily reports and Daylight notes use the shared Open Markdown Lane document editor with Markdown source editing, nested lists and task lists, tables, formulas, code highlighting, images and footnotes.
 
-Opening, reading or switching editor modes does not rewrite the original text. Unchanged blocks keep their original Markdown; changed structures are serialized as Markdown. Source whitespace and line breaks are preserved where possible, and undo can return to the original source. Concurrent edits reject stale writes so the current text can be copied, reloaded and merged.
+Opening, reading or switching editor modes does not rewrite the original text. Edits update Markdown directly; unchanged lines retain their original line endings, and undo can return to the original source. Concurrent edits reject stale writes so the current text can be copied, reloaded and merged. Source provenance, integration contracts and validation are documented in [Lane editor integration](docs/LANE_EDITOR.md).
 
 Daylight stores projects and tasks in PostgreSQL and provides board, list and calendar views, priorities, due dates, labels, subtasks, drag sorting and rich-text notes. Agent tools and the UI use the same global data. Legacy SQLite Daylight data is imported once and retained as a read-only source. Older conversation todos are migrated once into a matching “History” project. The migration is idempotent.
 
@@ -77,12 +83,11 @@ Goals default to 12 rounds (configurable from 1 to 24), expire within 24 hours (
 
 ## Run locally
 
-Requires **Node.js ≥ 22.19**, pnpm 12.9.1 and Git. Chat and background tasks also require a working model service. A PostgreSQL connection is required for Daylight tasks and daily reports.
+The memory walkthrough uses local SQLite. Build with stable Rust, Node.js ≥ 22.19, pnpm 12.9.1 and Git. Chat requires a native Codex CLI and a Responses endpoint. Daylight, notes and daily reports use PostgreSQL.
 
 ```bash
-git clone https://github.com/kingus188/Dee.git
+git clone --branch dev https://github.com/kingus188/Dee.git
 cd Dee
-corepack enable
 pnpm install --frozen-lockfile
 ```
 
@@ -90,20 +95,20 @@ pnpm install --frozen-lockfile
 
 ```bash
 pnpm run build
-pnpm run start:api
+DATA_DIR=./data/first-run target/debug/dee-server
 ```
 
 Open **http://127.0.0.1:3000**. The backend serves the built interface, HTTP API and WebSocket on the same origin.
 
 **Optional Web gateway:** Run `pnpm run start:web` in another terminal and open **http://127.0.0.1:8080**. Set `API_ORIGIN` to change its backend URL.
 
-**Desktop:** Keep the backend running, then run `pnpm run desktop`. Set `ASSISTANT_SERVER_URL` or use the desktop connection menu to choose the backend address. `ASSISTANT_WEB_URL` remains a legacy fallback. The desktop client stores connection settings and system-notification state; it does not embed or start the backend.
+**Desktop**  Run `pnpm run desktop` to connect to an existing backend. Set `ASSISTANT_SERVER_URL` to choose its address. Use `pnpm run desktop --local` to launch a separate loopback service.
 
 Administrators configure models on the server through an `LLM_MODELS_FILE` catalog or the existing single-model `LLM_*` environment variables. Desktop and browser clients only enter the backend address and select a model published by that server. Provider details, upstream URLs, model IDs and API keys stay server-side. Restart the backend after saving a selection. Without a model, you can still manage Daylight, notes, memory, skills and daily reports; chat and generated tasks wait for model configuration.
 
-Supported API protocols are `openai-completions`, `openai-responses` and `anthropic-messages`. Model availability, image understanding, costs and data handling depend on your provider. Knowledge search, notifications, Outlook, Teams and WeChat need separate configuration; see [Configuration](docs/CONFIGURATION.md).
+Rust runs the native OpenAI Codex CLI with streamed Responses and structured output. Model catalogs accept only `codex`. Interrupted turns are marked unanswered to avoid replaying tool effects. See [Configuration](docs/CONFIGURATION.md#codex-运行时).
 
-Run `pnpm run desktop:package` to produce a client-only application under `dist/desktop/`, without the backend, web assets or WeChat binary. Distribution signing, notarization and automatic updates are not included. Existing desktop data is not automatically migrated; see the [desktop guide](apps/desktop/README.md).
+On macOS, `pnpm run desktop:package` produces an ad-hoc signed `dist/desktop/Dee.app` containing the native shell, server and web assets. The bundle includes the native Codex CLI from the SDK. It starts a local service unless a server URL is configured.
 
 ## Keep Xiao D running
 
@@ -145,22 +150,23 @@ Future work focuses on identity, expression and sustained collaboration. These a
 
 ## Development
 
-**TypeScript / React / Electron / Node.js / Pi Durable 1.3.0 / PostgreSQL (pgvector) / SQLite / WebSocket.** The project uses pnpm workspaces, `tsc` and esbuild. Daylight tasks and daily reports use PostgreSQL; Agent conversations, settings, notification outbox and other runtime persistence remain in SQLite. The build command includes the web bundle.
+React and TypeScript use esbuild for the UI. Cargo builds the server and desktop application. Running the compiled binaries does not require Node.js.
 
 | Directory | Responsibility |
 | --- | --- |
 | `apps/web` | Xiao D's avatar, workspace, conversation interface and interactions |
-| `apps/desktop` | Electron API client, connection settings, local skills and system notifications |
-| `apps/server` | API backend, data, task scheduling and messaging integrations |
+| `crates/dee-desktop` | Native WebView and local backend lifecycle |
+| `crates/dee-server` | API, Codex, storage, scheduling and channels |
 | `packages/contracts` | Shared frontend/backend protocol types |
-| `packages/runtime` | Model integration, sessions and the durable runtime |
-| `packages/features` | Memory, skills, materials, knowledge search, reminders, tasks and Teams tools |
-| `packages/channel-wechat` | WeChat message handling and the persistent delivery queue |
+| `crates/dee-core` | Task states and transitions |
+| `crates/dee-web` | Assets and HTTP/WebSocket gateway |
+| `crates/dee-wechat` | Optional Rust iLink bridge, built as `wx-bot` |
+| `apps/server`, `apps/desktop` and legacy packages | TypeScript compatibility suite |
 | `tests/integration` | Cross-module API and recovery verification |
 
 ```bash
 pnpm run check
-pnpm --recursive --workspace-concurrency=1 run build
+pnpm run build
 pnpm test
 ```
 
@@ -178,6 +184,6 @@ Some guides describe earlier Task Center interfaces and historical designs. Foll
 
 ## License and acknowledgements
 
-Based on [xiaomoBoy/pi-durable-assistant](https://github.com/xiaomoBoy/pi-durable-assistant), now maintained as an independent repository with the original copyright notice retained. [Pi Durable](https://github.com/earendil-works/pi) provides the persistence runtime.
+Based on [xiaomoBoy/pi-durable-assistant](https://github.com/xiaomoBoy/pi-durable-assistant) with the original copyright notice retained. The legacy runtime used [Pi Durable](https://github.com/earendil-works/pi).
 
 Licensed under [MIT](LICENSE). This is not an official product of Pi Durable, WeChat or any model provider.

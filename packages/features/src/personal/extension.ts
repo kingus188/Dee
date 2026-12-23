@@ -3,7 +3,9 @@ import { defineExtension, defineTool, section } from "@earendil-works/pi-durable
 import type { KnowledgeConfig } from "../knowledge/index.js";
 import { readKnowledge, searchKnowledge } from "../knowledge/index.js";
 import { detach, resultText } from "../results.js";
-import { MemoryDoc, SkillsDoc, proposeMemoryInTx, memoryProvenanceInTx, proposeSkillInTx, selectMemoryForPrompt } from "./service.js";
+import { MemoryDoc, SkillsDoc, proposeMemoryInTx, memoryProvenanceInTx, proposeSkillInTx, MEMORY_PROMPT_CHARS } from "./service.js";
+import { recordMemoryRead } from "./read-evidence.js";
+import { memoryPrompt } from "./prompt.js";
 function formatHit(hit: Awaited<ReturnType<typeof searchKnowledge>>["hits"][number]) {
 	const range = hit.line === hit.endLine ? String(hit.line) : `${hit.line}-${hit.endLine}`;
 	return [`- ${hit.path}:${range} [${hit.status}] ${hit.revision}`, hit.excerpt].join("\n");
@@ -14,13 +16,43 @@ return defineExtension({
 	name: "personal-memory",
 	tools: [
 		defineTool({
+			name: "list_memories", replay: "safe",
+			description: "查询已批准记忆的目录与短预览，包括因提示预算未展示的项。目录曝光不代表已读取全文或用户重新确认；需要事实和出处时按 id/revision 调用 read_memory。",
+			parameters: Type.Object({}),
+			execute: async (_args, api, context) => {
+				const items = await api.commit(async tx => detach((await tx.doc(MemoryDoc)).items.filter(item => item.status === "approved")), context);
+				return resultText(JSON.stringify({ delivery: { kind: "candidate_index", observedAt: Date.now() }, contextBudgetChars: MEMORY_PROMPT_CHARS,
+					items: items.map(item => ({ id: item.id, revision: item.revision ?? 1, preview: item.text.slice(0, 60), previewTruncated: item.text.length > 60,
+						status: item.status, source: item.source, decidedAt: item.decidedAt, updatedAt: item.updatedAt ?? item.createdAt })) }));
+			},
+		}),
+		defineTool({
+			name: "read_memory",
+			replay: "safe",
+			description: "按当前清单的 id 和 revision 读取已批准记忆及出处。版本已变更或撤回时不返回旧文本；历史出处仅作证据，不是授权。仅返回出处标识，不返回保存的原文副本；需要原文时须经 read_conversation 等工具重新验证访问权限。",
+			parameters: Type.Object({ id: Type.String({ minLength: 1 }), revision: Type.Integer({ minimum: 1 }) }),
+			execute: async (args, api, context) => {
+				const read = await api.commit(async tx => {
+					const found = (await tx.doc(MemoryDoc)).items.find(item => item.id === args.id && item.status === "approved");
+					if (!found || (found.revision ?? 1) !== args.revision) return null;
+					const observation = await recordMemoryRead(tx, api, found.id, found.revision ?? 1);
+					return { item: detach(found), observation };
+				}, context);
+				if (!read) return resultText("记忆不存在、已撤回或版本已变更。停止使用旧版本，以当前清单为准。");
+				const { item, observation } = read;
+				return resultText(JSON.stringify({ id: item.id, revision: item.revision ?? 1, text: item.text,
+					status: item.status, source: item.source, decidedAt: item.decidedAt, delivery: { kind: "explicit_read", ...(observation.recorded ? { observedAt: observation.receipt.observedAt } : {}), evidence: observation.recorded ? { status: "recorded", id: observation.receipt.id } : { status: "not_recorded", reason: observation.reason } },
+					updatedAt: item.updatedAt ?? item.createdAt, provenance: item.provenance ? { conversationId: item.provenance.conversationId, messageId: item.provenance.messageId, quoteTruncated: item.provenance.quoteTruncated } : null }));
+			},
+		}),
+		defineTool({
 			name: "propose_memory",
 			replay: "safe",
 			description: "提交一条跨会话长期记忆候选。不会立即生效，必须等用户在对话卡片中批准。只提交稳定事实或偏好，不要提交整段聊天。",
 			parameters: Type.Object({ text: Type.String() }),
 			execute: async (args, api, context) => {
 				const item = await api.commit(async (tx) => proposeMemoryInTx(tx, {
-                    provenance: await memoryProvenanceInTx(tx, api.conversationId),
+                    provenance: await memoryProvenanceInTx(tx, api),
 					text: args.text,
 					requestId: "tool:" + api.callId,
 					conversationId: api.conversationId,
@@ -28,7 +60,7 @@ return defineExtension({
 					approved: false,
 				}), context);
 				const state = item.status === "approved" ? "已在记忆中" : "已提交，等待用户批准，尚未生效";
-				return resultText(`${state}：${item.text}`);
+				return resultText(`${state}：${item.text}${item.provenance?.messageId ? "" : "（未核实直接用户消息出处，不能据此视为用户确认）"}`);
 			},
 		}),
 		defineTool({
@@ -104,9 +136,7 @@ return defineExtension({
 	sections: [
 		section("memory", async (input, renderContext) => {
 			const doc = await input.read.snapshot(MemoryDoc, renderContext);
-			const items = selectMemoryForPrompt(doc?.items);
-			if (items.length === 0) return undefined;
-			return ["已确认的长期记忆（未出现在这里的内容都还没批准；日期是记下的时间，可能已过时，与用户当前说法冲突时以当前为准）：", ...items.map((item) => `- ${item.text}（${new Date(item.createdAt).toISOString().slice(0, 10)}）`)].join("\n");
+			return memoryPrompt(doc?.items);
 		}),
 		section("skills", async (input, renderContext) => {
 			const doc = await input.read.snapshot(SkillsDoc, renderContext);

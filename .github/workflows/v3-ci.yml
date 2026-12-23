@@ -1,13 +1,14 @@
 name: workspace checks
 on:
+  workflow_dispatch:
   push:
-    branches: [main, "feat/v3-task-center"]
+    branches: [main, dev, "feat/v3-task-center"]
   pull_request:
-    branches: [main]
+    branches: [main, dev]
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -24,6 +25,9 @@ jobs:
       DATABASE_URL: postgresql://assistant_test:integration-test-only@127.0.0.1:5432/assistant_test
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgtk-3-dev libwebkit2gtk-4.1-dev poppler-utils unzip xsltproc
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --locked --all-targets -- -D warnings
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -33,3 +37,8 @@ jobs:
       - run: pnpm run check
       - run: pnpm --recursive --workspace-concurrency=1 run build
       - run: pnpm test
+
+      - name: Build server container
+        run: docker build --target server -t dee-server:ci .
+      - name: Build web container
+        run: docker build --target web -t dee-web:ci .

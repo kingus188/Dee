@@ -6,7 +6,7 @@ import { startEpisodeJob } from "./episode-job.js";
 import { conversationBatches, episodeSourceAllowed, teamsBatches } from "./episode-sources.js";
 import { startServerIntegrations } from "./integrations.js";
 
-export async function startServer(config: AppConfig, host = config.password ? "0.0.0.0" : "127.0.0.1", env: NodeJS.ProcessEnv = {}) {
+export async function startServer(config: AppConfig, host = config.password || config.authDisabled ? "0.0.0.0" : "127.0.0.1", env: NodeJS.ProcessEnv = {}) {
   const app = await createApplication(config);
   const server = createHttpServer(app);
   // 情景摘要需要真实模型；未配置模型时不启动。
@@ -31,7 +31,7 @@ export async function startServer(config: AppConfig, host = config.password ? "0
       await app.mail.close();
       app.wechat?.stop();
       app.taskGraph.dispose();
-      try { await Promise.all([stopped, app.harness.close(app.ctx)]); }
+      try { await app.peers.close(); await Promise.all([stopped, app.harness.close(app.ctx)]); }
       finally {
         await app.notifications.close();
         app.wechatSettings.close(); app.teamsStore.close(); app.episodeStore.close(); app.modelSettings.close();
@@ -48,7 +48,7 @@ export async function startServer(config: AppConfig, host = config.password ? "0
       });
     });
     stopIntegrations = startServerIntegrations({
-      config: app.config, store: app.teamsStore, teamsSender: app.teamsSender, env,
+      config: app.config, store: app.teamsStore, teamsSender: app.teamsSender, env, generateSelfChat: app.generateSelfChat,
       wechat: { ...app.config.wechat,
         notifyBatch: app.wechat ? (wxid, text, messageIds, sourceRevisions) => app.wechat!.notify("primary", wxid, text, { kind: "teams", messageIds, sourceRevisions }).then(() => {}) : undefined,
         undelivered: app.wechat ? () => app.wechat!.undelivered() : undefined },

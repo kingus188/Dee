@@ -51,9 +51,18 @@ async function guardedWait(runtime: Runtime, context: Context, input: Input, goa
       if (worker.value?.checkpoint) ready();
     }
     runtime.signal.addEventListener("abort", stop, { once: true });
-    const until = workerId === undefined ? Math.min(goal.wakeAt ?? goal.deadlineAt, goal.deadlineAt) : Math.min(goal.deadlineAt, Date.now() + 300_000);
+    const until = workerId === undefined ? Math.min(goal.wakeAt ?? goal.deadlineAt, goal.deadlineAt) : Math.min(goal.deadlineAt, (goal.roundStartedAt ?? Date.now()) + 300_000);
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("委托本轮执行或等待已到截止时间")), Math.max(0, until - Date.now())); });
-    await Promise.race([changed, timeout, checkpoint, work()]);
+    // Promise.race does not cancel an eagerly evaluated work(). Recheck the
+    // committed snapshots before admission so an already-invalid round is free.
+    const admittedWork = Promise.resolve().then(() => {
+      if (runtime.signal.aborted || !current(watch.value?.items.find(item => item.id === input.goalId), input)) throw new Error("委托已修改或取消");
+      if (usages.reduce((total, usage) => total + goalTokens(usage?.value), 0) >= GOAL_TOKEN_LIMIT) throw new Error("委托已达到模型 Token 上限");
+      if (Date.now() >= until) throw new Error("委托本轮执行或等待已到截止时间");
+      if (worker?.value?.checkpoint) return;
+      return work();
+    });
+    await Promise.race([changed, timeout, checkpoint, admittedWork]);
   } finally {
     if (timer) clearTimeout(timer);
     runtime.signal.removeEventListener("abort", stop);
@@ -94,7 +103,7 @@ export const GoalTask: Task<Input, Checkpoint, string | null, object> = defineTa
           goal.workers.push(workerId);
           await tx.doc(UsageDoc, workerId);
         }
-        goal.round += 1; goal.updatedAt = Date.now();
+        goal.round += 1; goal.updatedAt = Date.now(); goal.roundStartedAt = goal.updatedAt;
         const worker = await tx.doc(GoalWorker, workerId);
         Object.assign(worker, { goalId: goal.id, revision: goal.revision, round: goal.round, checkpoint: null });
         return { status: "running", checkpoint: { phase: "run", workerId, round: goal.round } };
@@ -104,6 +113,17 @@ export const GoalTask: Task<Input, Checkpoint, string | null, object> = defineTa
       const { workerId, round } = task.state.checkpoint;
       const goal = (await runtime.snapshot(Goals, context))?.items.find(item => item.id === task.input.goalId);
       if (!current(goal, task.input)) { await runtime.commit(async () => finishTask(), context); return; }
+      // Legacy rounds may predate roundStartedAt. Persist the first observed start
+      // once so repeated process recovery cannot renew the per-round time budget.
+      if (goal.roundStartedAt === undefined) {
+        await runtime.commit(async tx => {
+          const latest = (await tx.doc(Goals)).items.find(item => item.id === task.input.goalId);
+          if (current(latest, task.input) && latest.round === round) {
+            latest.roundStartedAt ??= Date.now();
+            goal.roundStartedAt = latest.roundStartedAt;
+          }
+        }, context);
+      }
       const child = await runtime.conversation(workerId, context);
       if (!child) throw new Error("委托执行会话不存在");
       let error: string | undefined;
@@ -126,6 +146,7 @@ export const GoalTask: Task<Input, Checkpoint, string | null, object> = defineTa
         const worker = await tx.doc(GoalWorker, workerId);
         if (error || !worker.checkpoint) {
           latest.status = "blocked"; latest.summary = error ?? "本轮没有提交有效检查点，已停止自动执行。"; latest.updatedAt = Date.now();
+          latest.history.push({ action: "blocked", summary: latest.summary, evidence: [], round, at: latest.updatedAt, startedAt: latest.roundStartedAt, workerConversationId: workerId, executionStatus: "failed", error: latest.summary });
         } else {
           doc.items[index] = advanceGoal(detach(latest), worker.checkpoint);
         }

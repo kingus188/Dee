@@ -1,4 +1,8 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, session, shell, protocol, net } from "electron";
+import { registerDesktopAgent } from "./agent-ipc.js";
+import { createAgentRequest, openPeerCredentials } from "./peer-connection.js";
+import type { openDesktopAgent } from "./local-agent.js";
+import { pathToFileURL } from "node:url";
 import { LocalSkillCatalog } from "./skills/catalog.js";
 import { registerLocalSkills } from "./skills-ipc.js";
 import { connectionStatusPage } from "./connection-status.js";
@@ -13,14 +17,18 @@ import { join } from "node:path";
 import { showMailNotification, startMailNotifications, type MailNotificationStatus } from "./mail-notifications.js";
 import { selectServer } from "./network.js";
 
-// Electron captures this name for safeStorage before ready; keep the existing keychain identity.
+// Keep the existing application identity and user data directory across upgrades.
 app.setName("Pi Durable Assistant");
 // Keep existing connection settings, certificate pins and local skill state across the rename.
-const userData = join(app.getPath("appData"), "Pi Durable Assistant");
+const userData = app.commandLine.getSwitchValue("user-data-dir") || join(app.getPath("appData"), "Pi Durable Assistant");
 mkdirSync(userData, { recursive: true });
 app.setPath("userData", userData);
 const icon = fileURLToPath(new URL("../assets/icon.png", import.meta.url));
 const connectionPage = new URL("../connection.html", import.meta.url).href;
+const connectionStatusPageFile = new URL("../connection-status.html", import.meta.url).href;
+function isLocalConnectionPage(url: string) {
+  return url.split("?")[0] === connectionPage || url.split("?")[0] === connectionStatusPageFile;
+}
 let window: BrowserWindow | undefined;
 let settings: BrowserWindow | undefined;
 let config: ConnectionConfig = { url: "http://127.0.0.1:3000" };
@@ -30,6 +38,14 @@ let password: string | undefined;
 let startupError: string | undefined;
 let stopNotifications = () => {};
 let initialized = false;
+const localUrl = "dee://local/";
+protocol.registerSchemesAsPrivileged([{ scheme: "dee", privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+let localAgent: Awaited<ReturnType<typeof openDesktopAgent>> | undefined;
+let quitting = false;
+let agentClosed = false;
+let connecting = 0;
+let loading = false;
+let failed = false;
 const desktopPartition = "persist:desktop-web";
 let mailNotificationLabel = "邮件提醒：等待服务连接";
 
@@ -59,11 +75,31 @@ function trustedSettings(event: IpcMainInvokeEvent) {
   return Boolean(settings && event.sender === settings.webContents && event.senderFrame === settings.webContents.mainFrame && event.senderFrame.url === connectionPage);
 }
 
-async function connect(initialError = startupError) {
+function trustedLocalConnection(event: IpcMainInvokeEvent) {
+  const frame = event.senderFrame;
+  return Boolean(frame && frame === event.sender.mainFrame && isLocalConnectionPage(frame.url) &&
+    ((settings && event.sender === settings.webContents) || (window && event.sender === window.webContents)));
+}
+
+function isWorkspaceUrl(url: string) {
+  const page = url.split("#")[0] ?? "";
+  return page === localUrl || (!startupError && isAppUrl(page, activeOrigin));
+}
+
+async function showFailure(current: BrowserWindow) {
+  if (window !== current || current.isDestroyed() || failed) return;
+  failed = true;
   stopNotifications();
   setMailNotificationLabel("等待服务连接");
-  settings?.close();
-  if (window) { window.destroy(); window = undefined; }
+  try { await current.loadURL(localUrl); }
+  catch (error) {
+    console.error("Local workspace failed to load", error);
+    await current.loadURL(connectionStatusPage(activeOrigin, "本机工作区加载失败，请打开连接设置或重新连接。"));
+  }
+}
+
+function workspace() {
+  if (window && !window.isDestroyed()) return window;
   const current = new BrowserWindow({ title: "Dee · 你的个人智能助手", width: 1440, height: 920, minWidth: 720, minHeight: 560, icon,
     frame: false, titleBarStyle: "hidden", trafficLightPosition: { x: 20, y: 19 },
     titleBarOverlay: { color: "#f6f8fc", symbolColor: "#49546a", height: 52 }, backgroundColor: "#f6f8fc",
@@ -81,28 +117,23 @@ async function connect(initialError = startupError) {
       if (action) { event.preventDefault(); action(); }
     }
   });
-  let origin = config.url;
-  let failed = false, loading = true;
-  const showFailure = () => {
-    if (window !== current || current.isDestroyed() || failed) return;
-    failed = true;
-    stopNotifications();
-    setMailNotificationLabel("等待服务连接");
-    void current.loadURL(connectionStatusPage(origin, "服务暂时未连接。请确认网络和服务状态，然后重新连接；已保存的连接配置会继续保留。"))
-      .catch(error => console.error("Desktop connection status page failed to load", error));
-  };
   current.on("closed", () => { if (window === current) window = undefined; });
-  current.webContents.on("will-navigate", (event, url) => { if (initialError || !isAppUrl(url, origin)) event.preventDefault(); });
-  current.webContents.on("will-redirect", (event, url) => { if (initialError || !isAppUrl(url, origin)) event.preventDefault(); });
+  current.webContents.on("will-navigate", (event, url) => { if (!isWorkspaceUrl(url)) event.preventDefault(); });
+  current.webContents.on("will-redirect", (event, url) => { if (startupError || !isAppUrl(url, activeOrigin)) event.preventDefault(); });
   current.webContents.setWindowOpenHandler(({ url }) => {
     if (isExternalUrl(url)) void shell.openExternal(url).catch(() => {});
     return { action: "deny" };
   });
   current.webContents.on("did-fail-load", (_event, code, _description, _url, mainFrame) => {
-    if (mainFrame && code !== -3 && !loading) showFailure();
+    if (window === current && mainFrame && code !== -3 && !loading) void showFailure(current).catch(error => console.error("Desktop fallback failed", error));
   });
   current.webContents.on("did-finish-load", () => {
-    if (window !== current || !isAppUrl(current.webContents.getURL().split("#")[0] ?? "", origin)) return;
+    const origin = activeOrigin;
+    if (window !== current || startupError || !isAppUrl(current.webContents.getURL().split("#")[0] ?? "", origin)) return;
+    if (/\\b(?:404|502|503|504)\\b|not found|cpolar/i.test(current.webContents.getTitle())) {
+      void showFailure(current).catch(error => console.error("Desktop fallback failed", error));
+      return;
+    }
     failed = false;
     stopNotifications();
     if (!Notification.isSupported()) {
@@ -115,12 +146,25 @@ async function connect(initialError = startupError) {
       return showMailNotification(new Notification({ title, body, timeoutType: "default" }));
     }, (input, init) => session.fromPartition(desktopPartition).fetch(String(input), init), showMailNotificationStatus);
   });
+  return current;
+}
+
+async function connect(initialError = startupError) {
+  stopNotifications();
+  setMailNotificationLabel("等待服务连接");
+  settings?.close();
+  const current = workspace();
+  const attempt = ++connecting;
+  const isCurrent = () => window === current && !current.isDestroyed() && connecting === attempt;
+  let origin = activeOrigin = config.url;
+  failed = false; loading = true;
   try {
-    await current.loadURL(connectionStatusPage(origin, initialError, !initialError));
-    if (initialError || window !== current) return;
+    await current.loadURL(connectionStatusPage(origin, initialError));
+    if (!isCurrent()) return;
+    if (initialError) { await showFailure(current); return; }
     const selectedConfig = config;
     const selected = await selectServer(config, pin, basicAuth(config.username, password));
-    if (window !== current || config !== selectedConfig) return;
+    if (!isCurrent() || config !== selectedConfig) return;
     origin = activeOrigin = selected.origin;
     if (selected.lanUrl && config.lanUrl !== selected.lanUrl) {
       config = { ...config, lanUrl: selected.lanUrl };
@@ -129,20 +173,35 @@ async function connect(initialError = startupError) {
     }
     try { await current.loadURL(origin); }
     catch {
-      if (origin === config.url || window !== current) throw new Error("Server unavailable");
+      if (!isCurrent()) return;
+      if (origin === config.url) throw new Error("Server unavailable");
       origin = activeOrigin = config.url;
       await current.loadURL(origin);
     }
-  } catch { showFailure(); }
-  finally { loading = false; }
+  } catch { if (isCurrent()) await showFailure(current); }
+  finally { if (isCurrent()) loading = false; }
+}
+
+async function showServerWorkspace(hash = "") {
+  if (!window || window.isDestroyed() || !isAppUrl(window.webContents.getURL().split("#")[0] ?? "", activeOrigin)) await connect();
+  const current = window;
+  if (!current || current.isDestroyed()) throw new Error("服务器窗口未打开，请重试。");
+  if (current.isMinimized()) current.restore();
+  current.show(); current.focus();
+  if (hash) {
+    if (!isAppUrl(current.webContents.getURL().split("#")[0] ?? "", activeOrigin)) throw new Error("服务器未连接，请检查连接设置后重试。");
+    await current.loadURL(new URL(hash, activeOrigin).href);
+  }
 }
 
 function showMainWindow() {
   if (!initialized) return;
-  if (window && !window.isDestroyed()) {
-    if (window.isMinimized()) window.restore();
-    window.show(); window.focus();
-  } else void connect();
+  if (!window || window.isDestroyed()) {
+    void connect().catch(error => console.error("Desktop workspace failed to open", error));
+    return;
+  }
+  if (window.isMinimized()) window.restore();
+  window.show(); window.focus();
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -151,6 +210,13 @@ else {
   app.on("activate", showMainWindow);
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   app.on("before-quit", () => { stopNotifications(); });
+  app.on("will-quit", event => {
+    if (!localAgent || agentClosed) return;
+    event.preventDefault();
+    if (quitting) return;
+    quitting = true;
+    void localAgent.close().catch(error => console.error("Local Agent shutdown failed", error)).finally(() => { agentClosed = true; app.quit(); });
+  });
   void app.whenReady().then(async () => {
     app.setName("Dee");
     app.dock?.setIcon(icon);
@@ -187,9 +253,9 @@ else {
     // Do not amend response headers: the selected server owns its CSP.
     const trustedWorkspace = (event: IpcMainInvokeEvent) => Boolean(window && !window.isDestroyed() &&
       event.sender === window.webContents && event.senderFrame === window.webContents.mainFrame &&
-      isAppUrl(event.senderFrame.url.split("#")[0] ?? "", activeOrigin));
+      isWorkspaceUrl(event.senderFrame.url));
     ipcMain.handle("desktop:connection-open", event => {
-      if (!trustedWorkspace(event)) throw new Error("Untrusted connection window");
+      if (!trustedWorkspace(event) && !trustedLocalConnection(event)) throw new Error("Untrusted connection window");
       showConnection();
     });
     ipcMain.handle("desktop:notification-status", event => {
@@ -197,12 +263,14 @@ else {
       return mailNotificationLabel;
     });
     ipcMain.handle("desktop:server-connect", (event, input: unknown) => {
-      if (!window || window.isDestroyed() || event.sender !== window.webContents || event.senderFrame !== window.webContents.mainFrame ||
-        !isAppUrl(event.senderFrame.url.split("#")[0] ?? "", activeOrigin)) throw new Error("Untrusted server connection window");
+      if (!trustedWorkspace(event)) throw new Error("Untrusted server connection window");
       try {
         if (typeof input !== "string") throw new Error("Invalid server address");
         const next = { url: validateWebUrl(input) };
-        if (next.url === config.url || next.url === activeOrigin) return { ok: true };
+        if (next.url === config.url || next.url === activeOrigin) {
+          if (event.senderFrame?.url.split("#")[0] === localUrl) setImmediate(() => { void connect().catch(error => console.error("Desktop server reconnect failed", error)); });
+          return { ok: true };
+        }
         saveConnection(next, undefined);
         config = next; activeOrigin = next.url; password = undefined; startupError = undefined;
         // Reply before replacing the invoking renderer. A new origin gets no previous credentials.
@@ -219,31 +287,52 @@ else {
       try {
         if (!input || typeof input !== "object") throw new Error("连接配置无效");
         const value = input as Record<string, unknown>;
-        if (typeof value.url !== "string" || (value.username !== undefined && typeof value.username !== "string") || (value.password !== undefined && typeof value.password !== "string") || (value.lanUrl !== undefined && typeof value.lanUrl !== "string")) throw new Error("连接配置无效");
+        if (typeof value.url !== "string" || (value.username !== undefined && typeof value.username !== "string") || (value.password !== undefined && typeof value.password !== "string") || (value.lanUrl !== undefined && typeof value.lanUrl !== "string") || (value.rememberPassword !== undefined && typeof value.rememberPassword !== "boolean")) throw new Error("连接配置无效");
         if (typeof value.username === "string" && /[:\r\n]/.test(value.username)) throw new Error("用户名不得包含冒号或换行");
         const next: ConnectionConfig = { url: validateWebUrl(value.url), username: value.username as string | undefined,
           ...(value.lanUrl ? { lanUrl: value.lanUrl as string } : {}) };
         const nextPassword = value.password as string | undefined;
-        const saved = saveConnection(next, nextPassword);
+        const saved = saveConnection(next, value.rememberPassword === false ? undefined : nextPassword);
         config = next; activeOrigin = next.url; password = nextPassword; startupError = undefined;
         return { ok: true, persistedPassword: saved.persistedPassword };
       } catch { return { ok: false, error: "无法保存连接。请使用 HTTPS 或本机 HTTP 根地址，并检查配置目录权限。" }; }
     });
     ipcMain.handle("desktop:connection-retry", async event => {
-      if (!trustedSettings(event)) throw new Error("Untrusted connection window");
+      if (!trustedSettings(event) && !trustedLocalConnection(event)) throw new Error("Untrusted connection window");
       await connect();
     });
     registerLocalSkills({ ipc: ipcMain, dialog, shell,
       catalog: new LocalSkillCatalog({ home: app.getPath("home"), stateFile: join(app.getPath("userData"), "local-skills.json") }),
-      getWindow: () => window, getOrigin: () => activeOrigin,
+      getWindow: () => window, getOrigin: () => activeOrigin, localUrl,
     });
+    const webRoot = fileURLToPath(new URL("../../web/dist/", import.meta.url));
+    web.protocol.handle("dee", async request => {
+      const url = new URL(request.url);
+      if (url.hostname !== "local" || request.method !== "GET") return new Response("Not found", { status: 404 });
+      const relative = decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname);
+      if (relative.includes("\\") || relative.split("/").some(part => part === "..")) return new Response("Not found", { status: 404 });
+      const response = await net.fetch(pathToFileURL(join(webRoot, relative)).href);
+      const headers = new Headers(response.headers);
+      headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'");
+      return new Response(response.body, { status: response.status, headers });
+    });
+    // The web session rewrites Authorization; peer credentials stay in a main-process-only session.
+    const peerTransport = session.fromPartition("desktop-peer");
+    peerTransport.setCertificateVerifyProc((request, callback) => callback(request.errorCode === 0 || isPinnedCertificate(activeOrigin, pin, request.hostname, request.certificate.data) ? 0 : -2));
+    localAgent = await registerDesktopAgent({ ipc: ipcMain, directory: app.getPath("userData"), localUrl, searchPath: process.env.PATH, env: { ...process.env },
+      getWindow: () => window, getOrigin: () => startupError ? "" : activeOrigin, serverId: () => config.url, openServer: showServerWorkspace, openConnection: showConnection,
+      request: createAgentRequest({ origin: () => activeOrigin, serverId: () => config.url, username: () => config.username, password: () => password,
+        token: server => openPeerCredentials(app.getPath("userData")).get(server), fetch: (url, init) => peerTransport.fetch(url, init),
+        socket: (url, headers, origin) => new net.WebSocket(url, { session: peerTransport, headers, origin, useSessionCookies: false }) }) });
     Menu.setApplicationMenu(null);
     initialized = true;
-    await connect(startupError);
+    await connect();
   }).catch(error => {
     console.error("Desktop initialization failed", error);
     initialized = true;
-    void connect("连接初始化失败。请按 Cmd+,（Windows/Linux 使用 Ctrl+,）检查连接设置，或重新启动 Dee。")
-      .catch(failure => console.error("Desktop main window failed to open", failure));
+    const message = "连接初始化失败。请按 Cmd+,（Windows/Linux 使用 Ctrl+,）检查连接设置，或重新启动 Dee。";
+    startupError = message;
+    const recovery = localAgent ? connect(message) : workspace().loadURL(connectionStatusPage(activeOrigin, message));
+    void recovery.catch(failure => console.error("Desktop main window failed to open", failure));
   });
 }
