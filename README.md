@@ -1,12 +1,18 @@
-# Dee · Xiao D
+# <img src="apps/desktop/assets/icon.png" width="46" alt=""> Dee · Xiao D
 
-**A familiar face, a memory of your preferences, and an assistant that keeps working.**
+**A self-hosted personal AI assistant with a memory you can inspect and revise.** Manage preferences on the web or desktop. Connect Codex to the Rust server to chat, delegate work and review results.
 
-Xiao D is a self-hosted personal AI assistant. Its web and desktop apps share a React interface. A Rust server manages conversations, tools, memory and background tasks with OpenAI Codex.
+[35-second walkthrough](docs/showcase/memory.mp4) · [Run locally](#run-locally) · [简体中文](README.zh-CN.md) · [Configuration](docs/CONFIGURATION.md) · [Desktop](apps/desktop/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Resident Agent contracts](docs/RESIDENT_AGENT_CONTRACTS.md)
 
-**Migration notice**  The default entry points now use Rust. The feature descriptions below include legacy capabilities. Review the [migration guide and limits](docs/RUST.md) before upgrading. Existing SQLite history is imported only on request.
+### What happens when a rule expires?
 
-[简体中文](README.zh-CN.md) · [Getting started](docs/GETTING_STARTED.md) · [Desktop app](apps/desktop/README.md) · [Configuration](docs/CONFIGURATION.md) · [Architecture](docs/ARCHITECTURE.md) · [Resident Agent contracts](docs/RESIDENT_AGENT_CONTRACTS.md)
+> When reviewing a contract, ask me for the missing acceptance date before calculating the payment deadline.
+
+Open **更多 → 长期记忆** (More → Memory), save the rule and refresh. Open the entry and choose **撤回记忆** (Withdraw). Version 2 now shows the withdrawal. Expand **历史版本** to inspect the original text. This local walkthrough uses a fresh data directory and requires no model calls.
+
+[![Dee showing a withdrawn memory and its previous version](docs/showcase/memory.png)](docs/showcase/memory.mp4)
+
+**Version note** · This page covers the experimental single-user Rust build on dev. The feature inventory below includes legacy behavior. Check the [migration guide](docs/RUST.md) before upgrading. Existing SQLite history requires an explicit import.
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-43853d?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![CI](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml/badge.svg)](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml)
@@ -77,12 +83,11 @@ Goals default to 12 rounds (configurable from 1 to 24), expire within 24 hours (
 
 ## Run locally
 
-Build with stable Rust, Node.js ≥ 22.19, pnpm 12.9.1 and Git. Chat requires a native Codex CLI and a Responses endpoint. Daylight, notes and daily reports use PostgreSQL.
+The memory walkthrough uses local SQLite. Build with stable Rust, Node.js ≥ 22.19, pnpm 12.9.1 and Git. Chat requires a native Codex CLI and a Responses endpoint. Daylight, notes and daily reports use PostgreSQL.
 
 ```bash
-git clone https://github.com/kingus188/Dee.git
+git clone --branch dev https://github.com/kingus188/Dee.git
 cd Dee
-corepack enable
 pnpm install --frozen-lockfile
 ```
 
@@ -90,7 +95,7 @@ pnpm install --frozen-lockfile
 
 ```bash
 pnpm run build
-pnpm run start:api
+DATA_DIR=./data/first-run target/debug/dee-server
 ```
 
 Open **http://127.0.0.1:3000**. The backend serves the built interface, HTTP API and WebSocket on the same origin.

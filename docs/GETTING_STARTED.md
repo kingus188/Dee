@@ -1,23 +1,35 @@
 # 快速开始：运行小 D
 
-本手册从真实模型配置开始。产品已停用模拟体验，网页和桌面版都需要可用的模型服务。
+## 在本机体验长期记忆
 
-## 准备环境
+使用 dev 分支的 Rust 服务。准备稳定版 Rust（含 Cargo）、Node.js ≥ 22.19、pnpm 12.9.1 和 Git。以下命令适用于 macOS 和 Linux 的新工作目录。
 
-- 当前稳定版 Rust、Node.js **22.19 或以上**、pnpm 12.9.1 和 Git。请先查看[运行与迁移](RUST.md)。
-- 原生 OpenAI Codex CLI，使用 `DEE_CODEX_BIN` 指向可执行文件，或将其加入 `PATH`。
-- 可用的模型 API 地址、模型名称及服务商要求的凭据。
-- 可用的 PostgreSQL 连接（本地开发可使用仓库 Compose 配置启动的 `pgvector/pgvector` 服务）。
-
-## 安装与配置
-
-```bash
-git clone https://github.com/kingus188/Dee.git
+~~~bash
+git clone --branch dev https://github.com/kingus188/Dee.git
 cd Dee
-corepack enable
 pnpm install --frozen-lockfile
+pnpm run build
+DATA_DIR=./data/first-run target/debug/dee-server
+~~~
+
+打开 **http://127.0.0.1:3000**。如果端口已占用，在最后一行命令前加上 PORT=3001 并打开相应端口。服务会创建本机 SQLite 数据库。复查时用相同的数据目录。
+
+1. 打开「更多 → 长期记忆」，选择「创建第一条记忆」或「新增记忆」。此处可以在「模型待配置」状态下操作。
+2. 输入「检查合同时，如果缺少验收日期，请先列出缺项，等我补齐后再算付款截止日。」点击「保存记忆」。
+3. 刷新页面，打开刚创建的记录，核对正文、来源和版本 1。
+4. 点击「撤回记忆」，检查当前版本为 2。展开历史版本，核对原文仍可查阅。只对试用记录做此操作。
+
+[观看 35 秒演示](showcase/memory.mp4) · [查看撤回后的界面](showcase/memory.png)
+
+## 接入对话和业务功能
+
+按 Ctrl+C 停止体验服务。聊天和生成任务需要原生 Codex CLI（放入 PATH 或设置 DEE_CODEX_BIN）和支持 Responses 结构化输出的模型服务。Daylight 待办、笔记和日报另需 PostgreSQL 连接 DATABASE_URL，详见[配置说明](CONFIGURATION.md)。
+
+在新克隆的目录中复制配置模板，已有配置请直接编辑。
+
+~~~bash
 cp .env.example .env
-```
+~~~
 
 用编辑器填写以下变量：
 
@@ -34,10 +46,10 @@ cp .env.example .env
 set -a
 . ./.env
 set +a
-pnpm run start:api
+DATA_DIR=./data/first-run target/debug/dee-server
 ```
 
-另开终端先运行一次 `pnpm --filter @assistant/web run build` 构建界面，然后访问后台 **http://127.0.0.1:3000**。后台同时提供页面、HTTP API 和 WebSocket；端口冲突可用 `PORT=3001 pnpm run start:api` 后打开相应端口。需要独立 Web 网关时仍可运行 `pnpm run start:web`，默认入口为 **http://127.0.0.1:8080**，上游由 `API_ORIGIN` 指定。
+重新打开上面的本机地址。需要独立 Web 网关时仍可运行 `pnpm run start:web`，默认入口为 **http://127.0.0.1:8080**，上游由 `API_ORIGIN` 指定。
 
 Shell 导入方式适用于简单的 `KEY=value` 配置；值包含特殊字符时需正确加引号，也可以直接由系统注入环境变量。不要把密钥发到 Issue。
 

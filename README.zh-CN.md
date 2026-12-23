@@ -1,12 +1,18 @@
-# Dee · 小 D
+# <img src="apps/desktop/assets/icon.png" width="46" alt=""> Dee · 小 D
 
-**有自己的形象，记得你的约定，把交代的事情继续做完。**
+**一个可以自己部署的个人 AI 助手。** 你可以告诉小 D 一条工作约定，在网页或桌面端查看它的来源，也可以在约定失效时撤回它。服务端使用 Rust，接入 Codex 后还可以对话、安排后台任务和验收结果。
 
-小 D 是个人 AI 助手，网页和桌面版共用 React 界面。Rust 服务管理会话、工具、待办、提醒、记忆和后台任务，模型工作交给 OpenAI Codex。
+[35 秒演示](docs/showcase/memory.mp4) · [本机试用](#本机运行) · [English](README.md) · [配置说明](docs/CONFIGURATION.md) · [桌面端](apps/desktop/README.md) · [架构与开发](docs/ARCHITECTURE.md)
 
-**迁移说明**　当前默认入口已切到 Rust。下文的完整功能清单包含旧版本能力，升级前请查看[已迁移范围和数据导入限制](docs/RUST.md)。原有 SQLite 不会自动导入。
+### 一条约定过期了，怎么办？
 
-[English](README.md) · [快速开始](docs/GETTING_STARTED.md) · [桌面程序](apps/desktop/README.md) · [配置说明](docs/CONFIGURATION.md) · [架构与开发](docs/ARCHITECTURE.md)
+> 检查合同时，如果缺少验收日期，请先列出缺项，等我补齐后再算付款截止日。
+
+在「更多 → 长期记忆」手动保存这条约定，刷新后打开详情。点击「撤回记忆」，当前版本变为 2，历史版本保留原文。下图来自本机独立数据目录，全程无需调用模型。
+
+[![小 D 长期记忆界面，当前版本已撤回，历史版本仍可查阅](docs/showcase/memory.png)](docs/showcase/memory.mp4)
+
+**版本说明** · 这里介绍 dev 分支的单用户实验版。下方功能清单包含旧版能力，升级前请核对[迁移范围和数据限制](docs/RUST.md)。旧 SQLite 历史需手动导入。
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.19%2B-43853d?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![CI](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml/badge.svg)](https://github.com/kingus188/Dee/actions/workflows/v3-ci.yml)
@@ -85,12 +91,11 @@ Daylight 提供项目、四列看板、列表、日历、优先级、截止日�
 
 ## 本机运行
 
-需要当前稳定版 Rust、Node.js ≥ 22.19、pnpm 12.9.1 和 Git。聊天需要原生 Codex CLI 和支持 Responses 的模型。待办、备忘和日报需要 PostgreSQL。
+长期记忆体验只需本机 SQLite，服务会自动建库。需要当前稳定版 Rust、Node.js ≥ 22.19、pnpm 12.9.1 和 Git。聊天需要原生 Codex CLI 和支持 Responses 的模型。待办、备忘和日报需要 PostgreSQL。
 
 ```bash
-git clone https://github.com/kingus188/Dee.git
+git clone --branch dev https://github.com/kingus188/Dee.git
 cd Dee
-corepack enable
 pnpm install --frozen-lockfile
 ```
 
@@ -98,7 +103,7 @@ pnpm install --frozen-lockfile
 
 ```bash
 pnpm run build
-pnpm run start:api
+DATA_DIR=./data/first-run target/debug/dee-server
 ```
 
 **独立 Web 网关（可选）：** 在另一个终端运行 `pnpm run start:web`，打开 **http://127.0.0.1:8080**；`API_ORIGIN` 指定其连接的后台。
