@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dee 小 D · 可自托管的个人 AI 助手 | Azhang</title>
+<meta name="description" content="用 Dee 在本机管理 AI 助手的长期记忆。看 35 秒演示，试着保存、撤回一条工作约定，查看历史版本。">
+<meta property="og:title" content="Dee · 小 D | AI 记住的约定，你可以撤回。">
+<meta property="og:image" content="https://kingus188.github.io/Dee/social.png">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><a class="brand" href="./index.html"><img src="icon.png" width="42" height="42" alt="">Dee</a>
+<nav><a href="#demo">演示</a><a href="#start">本机体验</a><a href="https://github.com/kingus188/Dee">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<div><p class="tag">小 D　/　自托管个人 AI 助手</p>
+<h1>AI 记住的约定，<br><span>你可以撤回。</span></h1>
+<p class="intro">一条工作习惯变了，去哪里改？在 Dee 里，你可以查看记忆的来源、撤回过期规则，随时翻回之前的版本。</p>
+<div class="actions"><a class="primary" href="#demo">▶　看 35 秒演示</a><a href="#start">本机体验 ↓</a></div></div>
+<div class="example" aria-label="长期记忆交互示例">
+<div class="sheet"><p class="row"><strong>长期记忆</strong><span id="version">v1</span></p>
+<blockquote>合同缺少验收日期时，请先列出缺项。等我补齐后再算付款日。</blockquote>
+<div class="row"><span id="state" aria-live="polite">●　已生效</span><button id="toggle" type="button">撤回记忆</button></div>
+<p id="history" hidden>历史版本　 v1 · 已生效</p></div>
+<small>交互示例 · 仅在此页面内生效</small></div>
+</section>
+<section id="demo"><p class="tag">产品演示　/　00:35</p><h2>撤回之后，还能查到什么？</h2>
+<p>在本机保存一条约定，刷新页面，再撤回它。展开历史版本，核对原文。</p>
+<video controls playsinline preload="none" poster="memory.png" width="1600" height="1000" aria-label="小 D 长期记忆操作演示，含中文字幕" src="memory.mp4"></video>
+<a class="link" href="memory.mp4" download>下载演示视频 ↓</a></section>
+<section id="start"><p class="tag">开发者指南　/　Rust · dev</p><h2>在自己的电脑上试一次</h2>
+<p>准备稳定版 Rust 和 Cargo、Node.js 22.19 以上、pnpm 12.9.1 及 Git。在 macOS 或 Linux 上打开终端。</p>
+<pre><code>git clone --branch dev https://github.com/kingus188/Dee.git
+cd Dee
+pnpm install --frozen-lockfile
+pnpm run build
+DATA_DIR=./data/first-run target/debug/dee-server</code></pre>
+<p>浏览器打开 <code>http://127.0.0.1:3000/#memory</code>，选择「新增记忆」。本例用 SQLite 保存数据，看到「模型待配置」也可以继续。对话和生成任务需要配置 Codex CLI 和模型服务。</p>
+<a class="link" href="https://github.com/kingus188/Dee/blob/dev/docs/RUST.md">查看 Rust 运行与迁移说明 ↗</a></section>
+</main>
+<footer><a href="https://github.com/kingus188">Dee · Azhang ↗</a><a href="https://github.com/kingus188/Dee/blob/dev/LICENSE">MIT License</a></footer>
+<script>
+const toggle = document.getElementById('toggle');
+const historyLine = document.getElementById('history');
+toggle.addEventListener('click', () => {
+  const withdrawing = historyLine.hidden;
+  historyLine.hidden = !withdrawing;
+  document.getElementById('version').textContent = withdrawing ? 'v2' : 'v1';
+  document.getElementById('state').textContent = withdrawing ? '○　已撤回' : '●　已生效';
+  toggle.textContent = withdrawing ? '重置示例' : '撤回记忆';
+});
+</script>
+</body></html>
