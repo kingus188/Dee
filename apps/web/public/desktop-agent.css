@@ -63,9 +63,7 @@
 .local-agent-settings-details { padding: 0 16px 16px; overflow-wrap: anywhere; }
 .local-agent-settings-details .desktop-peer-history { margin: 0; }
 .local-agent-settings-details .desktop-agent-context > summary { padding-block: 8px; cursor: pointer; }
-.desktop-agent-warning { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; color: var(--dee-warn); border-radius: 8px; -webkit-app-region: no-drag; }
-.desktop-agent-warning .icon { width: 18px; height: 18px; }
-.desktop-agent-warning:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.desktop-agent-warning { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .desktop-agent-picker { position: relative; min-width: 0; }
 .agent-picker-trigger { display: flex; align-items: center; gap: 7px; width: 100%; max-width: 300px; min-height: 30px; padding: 4px 0; font: inherit; font-size: 12px; color: var(--text-main); background: transparent; border: 0; box-shadow: none; cursor: pointer; }
 .agent-picker-trigger:hover, .agent-picker-trigger[aria-expanded="true"] { color: var(--primary); }
@@ -126,7 +124,6 @@
   .composer-execution .desktop-agent-picker .agent-picker-popover { grid-template-columns: 32px 76px minmax(0, 1fr) 78px; }
   .composer-execution .local-agent-settings { width: min(420px, calc(100vw - 140px)); }
   .composer-execution > select { width: 48px; min-width: 0; padding-inline: 0; }
-  .composer-execution .desktop-agent-warning { width: 24px; }
   .composer-execution .desktop-agent-picker { flex-shrink: 0; }
   .composer-execution .agent-picker-current { display: none; }
   .desktop-model-form fieldset { grid-template-columns: minmax(0, 1fr); }

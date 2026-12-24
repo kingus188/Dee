@@ -17,7 +17,7 @@ export function DesktopAgentControls({ local }: { local: LocalConversation }) {
   if (!bridge) return null;
   const kind = snapshot?.agent ?? "pi";
   return <>
-    {warning && <span className="desktop-agent-warning" role="alert" aria-label={warning} title={warning} tabIndex={0}><Icon name="circle-alert" /></span>}
+    {warning && <span className="desktop-agent-warning" role="alert">{warning}</span>}
     <AgentPicker bridge={bridge} saved={local.refresh} snapshot={snapshot} disabled={!snapshot || snapshot.busy || pending.length > 0} select={kind => action("agent", () => bridge.selectAgent({ kind }))} settings={() => setSettingsOpen(true)} />
     <PermissionPicker snapshot={snapshot} bridge={bridge} disabled={!snapshot || snapshot.busy || pending.length > 0} select={config => action("permission", () => bridge.selectAgent({ kind, config }))} selectPi={piAccess => action("permission", () => bridge.selectAgent({ kind: "pi", piAccess }))} />
     {(kind === "acp" || kind === "omp") && <button className="icon-button" type="button" aria-label="Agent 设置" aria-expanded={settingsOpen} onClick={() => setSettingsOpen(value => !value)}><Icon name="settings" /></button>}
