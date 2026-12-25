@@ -232,7 +232,9 @@ export function App() {
   function openChat(id: number) { setMobileHistoryOpen(false); autoScroll.current = true; navigate({ page: "chat", group: null, conversationId: id }); if (narrow) requestAnimationFrame(() => document.getElementById("chat-textarea")?.focus()); }
   async function startChat() {
     const origin = currentDestination.current;
-    if (localChat) {
+    const serverReady = connection === "connected" && info?.configured === true;
+    const localUnavailable = !!local.pollError || local.snapshot?.configured === false;
+    if (localChat && (!localUnavailable || !serverReady)) {
       await local.newConversation(); drafts.current.delete(-1);
       if (currentDestination.current.route !== origin.route || currentDestination.current.execution !== origin.execution) return;
       setDraft(""); setMobileHistoryOpen(false);
@@ -245,14 +247,6 @@ export function App() {
     autoScroll.current = true; setMobileHistoryOpen(false);
     navigate({ page: "chat", group: null, conversationId: nextId });
     requestAnimationFrame(() => document.getElementById("chat-textarea")?.focus());
-  }
-  function selectExecution(target: "local" | "server") {
-    if (target === execution || target === "local" && !local.bridge) return;
-    drafts.current.set(draftOwner.current, draftValue.current);
-    const owner = target === "local" ? -1 : server.view?.conversationId ?? null;
-    draftOwner.current = owner; setDraft(drafts.current.get(owner) ?? "");
-    setExecution(target);
-    navigate(target === "local" ? { page: "chat", group: null, execution: "local" } : { page: "chat", group: null, execution: "server", conversationId: server.view?.conversationId });
   }
   function switchConversationSource(next: "chat" | "teams") {
     navigate(next === "teams" ? { page: "teams", group: null, chatId: lastTeamsChat.current } : localChat ? { page: "chat", group: null, execution: "local" } : { page: "chat", group: null, conversationId: view?.conversationId });
@@ -281,11 +275,11 @@ export function App() {
   const archivingConversation = !localChat && !!(historyItem?.archivingAt || view?.archivingAt);
   const conversationTitle = historyItems.find(item => item.id === (route.conversationId ?? view?.conversationId))?.title?.trim() || view?.entries.find(entry => entry.kind === "user" && entry.text.trim())?.text.trim().split("\n")[0] || "与小 D 对话";
   const relatedAction = !wechatConversation && relatedCount > 0 && <button ref={relatedToggle} className="icon-button related-panel-toggle" type="button" aria-label={relatedOpen ? "收起关联任务" : "展开关联任务"} title="关联任务" aria-expanded={relatedOpen} aria-controls="related-tasks-panel" onClick={() => { if (relatedOpen) closeRelatedDetails(); else openRelatedDetails(); }}><Icon name="panel-right" /><span className="related-panel-count">{relatedCount}</span></button>;
-  const executionControl = local.bridge && <><select className="header-button" aria-label="对话执行模式" title={localChat ? local.warning || undefined : undefined} value={execution} onChange={event => selectExecution(event.target.value === "local" ? "local" : "server")}><option value="server">服务器</option><option value="local">本机</option></select>{localChat && <DesktopAgentControls local={local} />}</>;
-  const localHistory = local.bridge ? { title: local.snapshot?.messages.find(message => message.role === "user")?.text.split("\n")[0]?.slice(0, 80) || "本机对话", current: localChat, busy: !!local.snapshot?.busy, status: local.snapshot?.external?.status === "idle" ? undefined : local.snapshot?.external?.status, detail: local.snapshot?.workspace?.split(/[\\/]/).filter(Boolean).at(-1), open: () => { selectExecution("local"); navigate({ page: "chat", group: null, execution: "local" }); } } : undefined;
+  const executionControl = localChat && <DesktopAgentControls local={local} />;
+  const localHistory = local.bridge ? { title: local.snapshot?.messages.find(message => message.role === "user")?.text.split("\n")[0]?.slice(0, 80) || "本机对话", current: localChat, busy: !!local.snapshot?.busy, status: local.snapshot?.external?.status === "idle" ? undefined : local.snapshot?.external?.status, detail: local.snapshot?.workspace?.split(/[\\/]/).filter(Boolean).at(-1), open: () => navigate({ page: "chat", group: null, execution: "local" }) } : undefined;
   const serviceLabel = localChat ? local.snapshot?.configured ? "本机已就绪" : "本机待配置" : connection !== "connected" ? "连接中" : info?.configured === false ? "模型待配置" : "已连接";
   const serviceHealthy = localChat ? local.snapshot?.configured === true && !local.warning : connection === "connected" && info?.configured === true;
-  const headerActions = <div className="header-actions management-actions"><details ref={service} className="service-menu"><summary className="header-button" aria-label={`服务状态：${serviceLabel}`} title={`服务状态：${serviceLabel}`} data-healthy={serviceHealthy}><span className="status-dot" />{!serviceHealthy && <span>{serviceLabel}</span>}</summary><div className="service-popover"><strong>小 D 的状态</strong><p role="status">{mascot.text}</p><p>服务连接：{connection === "connected" ? "正常" : "正在重连"}</p><p>{info?.configured ? "当前模型：" + info.model : "模型尚未就绪，可先整理待办与个人内容。"}</p><button className="text-button" type="button" onClick={settings}>管理连接与设置<Icon name="arrow-up-right" /></button></div></details></div>;
+  const headerActions = <div className="header-actions management-actions"><details ref={service} className="service-menu"><summary className="header-button" aria-label={`服务状态：${serviceLabel}`} title={(localChat && local.warning) || `服务状态：${serviceLabel}`} data-healthy={serviceHealthy}><span className="status-dot" />{!serviceHealthy && <span>{serviceLabel}</span>}</summary><div className="service-popover"><strong>小 D 的状态</strong><p role="status">{mascot.text}</p><p>服务连接：{connection === "connected" ? "正常" : "正在重连"}</p><p>{info?.configured ? "当前模型：" + info.model : "模型尚未就绪，可先整理待办与个人内容。"}</p><button className="text-button" type="button" onClick={settings}>管理连接与设置<Icon name="arrow-up-right" /></button></div></details></div>;
   return <>
     <a className="workspace-skip" href="#workspace" onClick={event => { event.preventDefault(); document.getElementById("workspace")?.focus(); }}>跳到主要内容</a>
     <MailNotifications />

@@ -141,7 +141,7 @@ test("空闲外部 Agent 与 Pi 一样只在滚动区保留消息，不增加占
   assert.deepEqual([...history.parentElement!.children].filter(element => !element.hasAttribute("hidden")), [history], "an empty flex item still consumes the scroll area's gap");
 });
 
-test("断线时本机选择器提供提示，输入框没有额外警告图标且仍可用", async t => {
+test("断线时服务状态提供提示，输入框没有额外警告图标且仍可用", async t => {
   const state = snapshot();
   state.error = "服务器连接中断，正在自动重连；本机对话已保留。";
   const { dom, render } = await mount(t);
@@ -153,14 +153,14 @@ test("断线时本机选择器提供提示，输入框没有额外警告图标�
   assert.ok(!warning.querySelector("svg"));
   assert.equal(warning.tabIndex, -1);
   assert.equal(warning.textContent, state.error);
-  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!.title, state.error);
+  assert.equal(document.querySelector<HTMLElement>(".service-menu summary")!.title, state.error);
   assert.equal(document.querySelector(".desktop-agent-error"), null);
   assert.equal(document.querySelector<HTMLTextAreaElement>("textarea")!.disabled, false);
   await render(null);
   state.serverConnected = true; state.collaboration = "ready"; delete state.error;
   await render(<DesktopAgent />);
   assert.equal(document.querySelector("[role='alert']"), null);
-  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!.value, "local");
+  assert.ok(document.querySelector('[aria-label="执行 Agent"]'));
   assert.equal(document.querySelectorAll("#mascot-card").length, 1);
 });
 
@@ -209,9 +209,12 @@ test("本机助手使用原生平台避让标题栏，不显示目录选择", as
   assert.ok(!document.body.textContent!.includes("选择工作目录"));
   assert.ok(!document.body.textContent!.includes("服务器工作区"));
   const openServer = t.mock.method(native, "openServer", async () => {});
-  const server = document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!;
-  await act(async () => { server.value = "server"; server.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
-  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!.value, "server");
+  assert.ok(!document.querySelector('[aria-label="对话执行模式"]'));
+  await act(async () => {
+    dom.window.history.pushState(null, "", "#chat");
+    dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"));
+  });
+  assert.ok(!document.querySelector('[aria-label="执行 Agent"]'));
   assert.equal(dom.window.location.hash, "#chat");
   assert.equal(document.querySelectorAll("#mascot-card").length, 1);
   assert.equal(openServer.mock.callCount(), 0);
@@ -256,7 +259,7 @@ test("本机导航保留对话与草稿，服务器内容按路由打开，轮�
   assert.equal(dom.window.location.hash, "#chat/local");
   assert.equal(document.querySelector<HTMLTextAreaElement>("textarea"), input);
   assert.match(document.querySelector("#message-history")!.textContent!, /本机会话/);
-  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!.value, "local");
+  assert.ok(document.querySelector('[aria-label="执行 Agent"]'));
   assert.equal(document.querySelectorAll("#mascot-card").length, 1);
   assert.equal(send.mock.callCount(), 0); assert.equal(fresh.mock.callCount(), 0);
   await act(async () => document.querySelector<HTMLAnchorElement>('[aria-label="继续对话"]')!.click());
