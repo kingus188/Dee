@@ -1,7 +1,7 @@
 //! Optional paired desktop. Only explicit approvals start a fresh, tool-free Codex turn.
 use super::*;
 use dee_core::peer_digest;
-use reqwest::{Client, redirect::Policy};
+use reqwest::Client;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -86,8 +86,7 @@ impl Peer {
             params![FAILED, node],
         )
         .map_err(|_| STORAGE)?;
-        let client = Client::builder()
-            .redirect(Policy::none())
+        let client = crate::policy::client(&root)?
             .timeout(Duration::from_secs(6))
             .build()
             .map_err(|_| NETWORK)?;
@@ -110,6 +109,11 @@ impl Peer {
             .root
             .join(&format!("api/peers/{path}"))
             .map_err(|_| INVALID)?;
+        if !crate::policy::allows_navigation(&self.root, url.as_str())
+            || !url.path().starts_with("/api/peers/")
+        {
+            return Err(INVALID);
+        }
         let req = if let Some(data) = body {
             self.client.post(url).json(data)
         } else {

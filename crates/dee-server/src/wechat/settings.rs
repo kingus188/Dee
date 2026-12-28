@@ -1,5 +1,6 @@
 use super::*;
 use crate::config::env_value;
+use dee_protocol::wechat_settings::WechatSettings;
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use url::Url;
@@ -124,7 +125,12 @@ pub(super) fn edit(db: &Connection, update: Option<&Value>) -> Result<Reply> {
             [json!(saved).to_string()],
         )?;
     }
-    let mut view = json!(saved);
-    view["restartRequired"] = (saved != load(db, true)?).into();
-    Ok((200, view))
+    let view = WechatSettings {
+        restart_required: saved != load(db, true)?,
+        enabled: saved.enabled,
+        send_url: saved.send_url,
+        webhook_key: saved.webhook_key,
+        send_token: saved.send_token,
+    };
+    Ok((200, json!(view)))
 }

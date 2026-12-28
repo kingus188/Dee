@@ -10,8 +10,9 @@
 | `crates/dee-desktop` | 本机桌面壳、Agent 会话、设备协作及内置服务管理 |
 | `crates/dee-wechat` | 可选的 iLink 桥接程序 `wx-bot` |
 | `apps/web` | React 界面，由 esbuild 打包到 `apps/web/dist` |
-| `packages/contracts` | 客户端使用的 TypeScript 协议类型 |
-| `apps/desktop`、`packages/runtime`、`packages/features`、`packages/channel-wechat` | Electron、Pi Durable 及旧客户端兼容测试 |
+| `crates/dee-protocol` | Rust 数据结构、序列化和 TypeScript 类型生成 |
+| `packages/contracts` | 生成的协议类型及前端方法接口 |
+| `crates/dee-cli` | 统一的构建、验证、启动和运维入口 |
 
 ```mermaid
 flowchart LR
@@ -30,11 +31,15 @@ flowchart LR
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm run check
-pnpm run build
-pnpm test
+cargo dee check
+cargo dee build
+cargo dee test
 ```
 
+运行 `cargo dee --help` 查看命令。根目录的 pnpm 脚本转发到同一入口。
+
+- 修改 `crates/dee-protocol/src` 中的数据结构后执行 `cargo dee protocol`，将生成结果与 Rust 定义一起提交。`cargo dee protocol --check` 检查类型是否与源码一致。浏览器方法接口保留在 TypeScript 中。
+- `cargo dee backup verify <目录>` 调用 `dee-backup` 校验备份。`cargo dee wechat --config <文件> status` 检查微信桥状态。
 - `cargo build --locked -p dee-server` 单独构建后端。运行 `target/debug/dee-server` 或 `pnpm run start:api` 启动。网页资源可通过 `DEE_WEB_DIST` 指定。
 - `pnpm start` 先构建网页再启动 API。`pnpm run dev` 在进程退出后自动重启，修改源码后需重新构建。
 - `pnpm run start:web` 构建网页并启动独立网关，通过 `API_ORIGIN` 选择后端。
@@ -46,10 +51,10 @@ Rust 工作区由根目录 `Cargo.toml` 声明。`dee-server/src/transport.rs` �
 
 会话保存在 `DATA_DIR/dee.sqlite`。待办、笔记与日报使用 `DATABASE_URL` 选择 PostgreSQL 或本地 SQLite。旧数据通过显式导入命令迁移，操作前先阅读[旧版数据说明](RUST.md#旧版数据)。
 
-前端和兼容包由 `pnpm-workspace.yaml` 和 TypeScript project references 管理。跨包通过 `@assistant/*` 公开入口导入，网页仅从 `contracts` 导入协议类型。`scripts/check-boundaries.ts` 检查包依赖方向、循环引用及浏览器与 Node 的边界。
+前端和协议包由 `pnpm-workspace.yaml` 和 TypeScript project references 管理。跨包通过 `@assistant/*` 公开入口导入，网页仅从 `contracts` 导入协议类型。`scripts/check-boundaries.ts` 检查包依赖方向、循环引用及浏览器与 Node 的边界。
 
 ## 验证与部署
 
-`pnpm run check` 检查 Cargo 全部目标、TypeScript 和依赖边界。`pnpm test` 运行 Rust 工作区测试，再构建原生服务并运行兼容测试。`tests/integration` 使用临时目录、SQLite、动态回环端口和本地模型模拟服务。桌面协作测试通过真实的 HTTP 和 WebSocket 连接 Rust 服务。
+`cargo dee check` 检查 Cargo 全部目标、生成的协议类型、TypeScript 和依赖边界。`cargo dee test` 运行 Rust 工作区测试和网页测试。`crates/dee-server/tests` 和 `crates/dee-web/tests` 直接启动原生程序，使用临时目录、SQLite、动态回环端口和本地模型模拟服务。涉及模型的用例需要安装工作区依赖提供的原生 Codex，也可通过 `DEE_CODEX_BIN` 指定。
 
 Docker 的 `server` 和 `web` 目标分别运行 `dee-server` 和 `dee-web`。Node.js 用于构建网页和取得原生 Codex 程序。两个运行镜像都使用 Debian，网关只需静态资源及 API 地址。PDF 和 DOCX 解析在 API 镜像中使用 `pdftotext`、`unzip` 和 `xsltproc`。

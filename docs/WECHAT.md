@@ -24,7 +24,7 @@
 
 Compose 分别运行 Web、Node.js API 后端和可选 Go wx-bot。wx-bot（微信扫码、轮询、媒体协议）与后端使用 `network_mode: service:pi-durable-assistant` 共用网络命名空间，仅通过 `127.0.0.1` 内部 HTTP 通信，**不对公网开放 wx-bot 的 18790 端口**。桌面端只作为 API 客户端，不启动或管理微信桥接进程。
 
-`wx-bot` 来自 [lawrencewzen/wx-bot](https://github.com/lawrencewzen/wx-bot) 的固定提交 `57ed5f56eedce782e378483f762c7565c45ade5d`。Docker 构建时执行 `deploy/wechat/patch_upstream.py`，修复“先推进游标、后投递 Webhook”导致的漏消息，并参考 [腾讯官方协议](https://github.com/Tencent/openclaw-weixin/blob/main/docs/protocol_zh_CN.md) 更新二维码为 POST。若上游变更导致补丁不匹配，构建会失败而非静默忽略。其余 iLink 协议细节仍由 wx-bot 维护。
+旧版使用固定版本的 Go 桥和构建补丁。现有的二维码 POST 请求、引用分离和投递成功后提交游标逻辑由 [Rust 桥](../crates/dee-wechat/src)实现。运行 `sh scripts/build-wx-bot.sh` 可将发布版放到 `deploy/wechat/bin/wx-bot`。
 
 ## 1. 配置密钥
 

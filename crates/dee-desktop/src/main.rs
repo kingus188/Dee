@@ -4,7 +4,11 @@
 mod agent;
 #[cfg(target_os = "macos")]
 mod connection;
+#[cfg(target_os = "macos")]
+mod credentials;
 mod local;
+#[cfg(target_os = "macos")]
+mod mail;
 mod policy;
 
 use tao::{
@@ -25,6 +29,16 @@ enum DesktopEvent {
     ServerStopped(bool),
     #[cfg(target_os = "macos")]
     Connection(String),
+    #[cfg(target_os = "macos")]
+    Login(Box<wry::cookie::Cookie<'static>>),
+    #[cfg(target_os = "macos")]
+    MailReady,
+    #[cfg(target_os = "macos")]
+    MailSession(
+        tokio::sync::oneshot::Sender<Result<Option<reqwest::header::HeaderValue>, mail::Failure>>,
+    ),
+    #[cfg(target_os = "macos")]
+    MailStatus(&'static str),
     #[cfg(target_os = "macos")]
     Script(String),
 }
@@ -75,7 +89,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             && (packaged || std::env::var_os("DEE_WEB_DIST").is_none())
     });
     #[cfg(target_os = "macos")]
-    let _menu = install_menu(native.is_some())?;
+    let _menu = install_menu(native.is_some(), server.scheme() == "https")?;
     #[cfg(target_os = "macos")]
     {
         let menu = events.create_proxy();
@@ -83,6 +97,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         muda::MenuEvent::set_event_handler(Some(move |event: muda::MenuEvent| {
             if event.id == "connection" {
                 connection::handle(&menu, &root, root.as_str(), "dee-connect\n");
+            } else if event.id == "login" {
+                credentials::login(menu.clone(), root.clone());
             } else if event.id == "workspace" {
                 let _=menu.send_event(DesktopEvent::Script(
                     "window.desktopAgent?.chooseWorkspace().catch(error => window.alert(error.message))".into()));
@@ -106,6 +122,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = window.build(&events)?;
 
     let navigation = server.clone();
+    #[cfg(target_os = "macos")]
+    let mail_proxy = events.create_proxy();
+    #[cfg(target_os = "macos")]
+    let mut notifications = None;
+    #[cfg(target_os = "macos")]
+    let mut mail_status = "邮件提醒：正在连接";
     let view = WebViewBuilder::new()
         .with_url(server.as_str())
         .with_navigation_handler(move |target| policy::allows_navigation(&navigation, &target))
@@ -118,6 +140,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let view = view
         .with_traffic_light_inset(inset)
         .with_allow_link_preview(false)
+        .with_on_page_load_handler({
+            let proxy = mail_proxy.clone();
+            let root = server.clone();
+            move |event, url| {
+                if matches!(event, wry::PageLoadEvent::Finished) && policy::allows_navigation(&root, &url) {
+                    let _ = proxy.send_event(DesktopEvent::MailReady);
+                }
+            }
+        })
         // App.tsx uses this marker to reserve space for the native window buttons.
         .with_initialization_script(r#"
             (() => {
@@ -132,7 +163,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 });
               }
               Object.defineProperty(window, "__deeConnection", {value: result => pending?.(result)});
+              let mailStatus = "邮件提醒：正在连接";
+              Object.defineProperty(window, "__deeMailStatus", {value: status => { mailStatus = status; }});
               Object.defineProperty(window, "desktopServer", { value: Object.freeze({
+                notificationStatus: async () => mailStatus,
                 platform:"darwin", connect, openSettings:async () => {await connect("")}
               }) });
             })();
@@ -162,6 +196,36 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         *flow = ControlFlow::Wait;
         match event {
             #[cfg(target_os = "macos")]
+            Event::UserEvent(DesktopEvent::Login(cookie)) => {
+                if cookie.domain() != server.host_str()
+                    || _webview.set_cookie(&cookie).is_err()
+                    || _webview.load_url(server.as_str()).is_err()
+                {
+                    std::thread::spawn(|| credentials::report("未能应用登录会话，请重新登录。"));
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(DesktopEvent::MailReady) => {
+                if notifications.is_none() {
+                    match mail::start(server.clone(), mail_proxy.clone()) {
+                        Ok(runtime) => notifications = Some(runtime),
+                        Err(_) => mail_status = mail::label(Err(mail::Failure::Presentation)),
+                    }
+                }
+                mail::publish(&_webview, &server, mail_status);
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(DesktopEvent::MailSession(reply)) => {
+                if !reply.is_closed() {
+                    let _ = reply.send(mail::session(&_webview, &server));
+                }
+            }
+            #[cfg(target_os = "macos")]
+            Event::UserEvent(DesktopEvent::MailStatus(status)) => {
+                mail_status = status;
+                mail::publish(&_webview, &server, status);
+            }
+            #[cfg(target_os = "macos")]
             Event::UserEvent(DesktopEvent::Connection(script)) => {
                 if _webview.evaluate_script(&script).is_err() {
                     eprintln!("未能显示连接结果")
@@ -184,7 +248,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 *flow = ControlFlow::ExitWithCode(i32::from(failed));
             }
             // Tao's run() never returns, including on Cmd+Q.
-            Event::LoopDestroyed => drop(local.take()),
+            Event::LoopDestroyed => {
+                #[cfg(target_os = "macos")]
+                drop(notifications.take());
+                drop(local.take());
+            }
             Event::WindowEvent {
                 event: WindowEvent::CloseRequested,
                 ..
@@ -206,7 +274,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[cfg(target_os = "macos")]
-fn install_menu(native: bool) -> muda::Result<muda::Menu> {
+fn install_menu(native: bool, https: bool) -> muda::Result<muda::Menu> {
     use muda::{Menu, PredefinedMenuItem as Item, Submenu};
     let app = Submenu::with_items(
         "Dee",
@@ -226,6 +294,12 @@ fn install_menu(native: bool) -> muda::Result<muda::Menu> {
             &Item::quit(Some("退出 Dee")),
         ],
     )?;
+    if https {
+        app.insert(
+            &muda::MenuItem::with_id("login", "登录当前服务器…", true, None),
+            1,
+        )?;
+    }
     if native {
         app.insert(
             &muda::MenuItem::with_id("workspace", "选择本机 Agent 工作目录…", true, None),

@@ -11,6 +11,7 @@ base64 = "0.22"
 chrono = "0.4"
 chrono-tz = "0.10"
 dee-core = { path = "../dee-core" }
+dee-protocol = { path = "../dee-protocol" }
 dee-web = { path = "../dee-web" }
 fs2 = "0.4"
 hmac = "0.12"

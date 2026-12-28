@@ -130,7 +130,24 @@ fn regular(path: &Path) -> Result<File> {
 }
 
 fn copy_file(from: &Path, to: &Path) -> Result<()> {
-    io::copy(&mut regular(from)?, &mut create_file(to)?).map_err(|_| IO_ERROR)?;
+    let mut source = regular(from)?;
+    let mut target = create_file(to)?;
+    io::copy(&mut source, &mut target).map_err(|_| IO_ERROR)?;
+    #[cfg(unix)]
+    {
+        // Preserve the owner's execute bit on runtime helpers, keeping the copy private.
+        use std::os::unix::fs::PermissionsExt;
+        let mode = source
+            .metadata()
+            .map_err(|_| IO_ERROR)?
+            .permissions()
+            .mode();
+        if mode & 0o100 != 0 {
+            target
+                .set_permissions(fs::Permissions::from_mode(0o700))
+                .map_err(|_| IO_ERROR)?;
+        }
+    }
     Ok(())
 }
 

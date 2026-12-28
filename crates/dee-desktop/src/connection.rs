@@ -24,11 +24,7 @@ fn parse(input: &str) -> Result<Url, &'static str> {
     if input.is_empty() || input.len() > 2048 || input.chars().any(char::is_control) {
         return Err(INVALID);
     }
-    let url = policy::configured_server(|_| Some(input.into()))?;
-    if url.port() == Some(0) {
-        return Err(INVALID);
-    }
-    Ok(url)
+    policy::configured_server(|_| Some(input.into()))
 }
 fn read(path: &Path) -> io::Result<Option<Url>> {
     match fs::symlink_metadata(path) {

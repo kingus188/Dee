@@ -1,16 +1,24 @@
-export type DaylightStatus = "todo" | "doing" | "review" | "done";
-export type DaylightColor = "peach" | "lavender" | "mint" | "sky" | "rose";
-export type DaylightPriority = "low" | "medium" | "high";
-export interface DaylightProject { id: string; name: string; description: string; color: DaylightColor }
-export interface DaylightChecklistItem { id: string; title: string; done: boolean }
-export interface DaylightTask {
-  id: string; projectId: string; title: string; description: string;
-  status: DaylightStatus; priority: DaylightPriority; color: DaylightColor;
-  dueDate: string | null; tags: string[]; checklist: DaylightChecklistItem[];
-  createdAt: number; position: number;
-}
-export interface DaylightSnapshot { projects: DaylightProject[]; tasks: DaylightTask[] }
-export type DaylightTaskPatch = Partial<Omit<DaylightTask, "id" | "createdAt">>;
+import type {
+  DaylightImportResult,
+  DaylightProject,
+  DaylightSnapshot,
+  DaylightStatus,
+  DaylightTask,
+  DaylightTaskPatch,
+  LegacyTodo,
+} from "./daylight-data.js";
+
+export type {
+  DaylightStatus,
+  DaylightColor,
+  DaylightPriority,
+  DaylightProject,
+  DaylightChecklistItem,
+  DaylightTask,
+  DaylightSnapshot,
+  DaylightTaskPatch,
+} from "./daylight-data.js";
+
 /** Async port; replay callbacks use the supplied transaction-bound port. */
 export interface DaylightPort {
   snapshot(): Promise<DaylightSnapshot>;
@@ -22,6 +30,6 @@ export interface DaylightPort {
   deleteProject(id: string): Promise<void>;
   patchTask(id: string, patch: DaylightTaskPatch): Promise<DaylightTask>;
   ensureDefaultProject(): Promise<DaylightProject>;
-  importLegacy(conversationId: number, todos: readonly { text: string; done: boolean }[]): Promise<{ projects: number; tasks: number }>;
+  importLegacy(conversationId: number, todos: readonly LegacyTodo[]): Promise<DaylightImportResult>;
   replayAction<T>(key: string, action: (port: DaylightPort) => Promise<T>): Promise<T>;
 }

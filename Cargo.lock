@@ -491,6 +491,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "dee-cli"
+version = "0.1.0"
+
+[[package]]
 name = "dee-core"
 version = "0.1.0"
 dependencies = [
@@ -521,6 +525,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "dee-protocol"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dee-server"
 version = "0.1.0"
 dependencies = [
@@ -529,6 +541,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "dee-core",
+ "dee-protocol",
  "dee-web",
  "fs2",
  "hmac 0.12.1",

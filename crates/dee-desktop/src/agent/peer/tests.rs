@@ -6,6 +6,16 @@ use axum::{
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[tokio::test]
+async fn never_send_a_peer_token_to_a_normalized_non_peer_route() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = Url::parse("https://example.test").unwrap();
+    let peer = Peer::open(dir.path(), root, Uuid::new_v4().to_string()).unwrap();
+    for path in ["../info", "%2e%2e/mail/delivery", "../../"] {
+        assert_eq!(peer.request(path, None).await, Err(INVALID));
+    }
+}
+
+#[tokio::test]
 async fn server_reply_waits_for_source_and_resumes_once() {
     let dir = tempfile::tempdir().unwrap();
     let agent = super::super::tests::fixture(dir.path());

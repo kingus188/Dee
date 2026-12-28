@@ -258,7 +258,7 @@ async fn partial_batch_replay_after_restart_without_quote_or_token_leak() {
         {"message_id":1,"from_user_id":"stranger","context_token":"blocked"},
         {"message_id":9223372036854775807u64,"from_user_id":"owner","context_token":"fresh-context","item_list":[
             {"type":1,"text_item":{"text":"好的"},"ref_msg":{"title":"草稿","message_item":{"type":1,"text_item":{"text":"确认发送"}}}},
-            {"type":1,"text_item":{"text":"下一行"}},{"type":3,"voice_item":{"text":"转写"}},
+            {"type":1,"text_item":{"text":"下一行"},"ref_msg":{"title":"不要覆盖前一条引用"}},{"type":3,"voice_item":{"text":"转写"}},
             {"type":2,"image_item":{"media":{"aes_key":"private"}}},{"type":4},{"type":5},{"type":3}]},
         {"message_id":"2","from_user_id":"owner","item_list":[{"type":1,"text_item":{"text":"重试"},"ref_msg":{"title":"长".repeat(700)}}]}
     ]});

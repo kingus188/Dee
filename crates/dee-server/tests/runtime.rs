@@ -11,6 +11,8 @@ use tokio::{
 #[cfg(unix)]
 #[path = "runtime/development.rs"]
 mod development;
+#[path = "runtime/http/mod.rs"]
+mod http;
 
 async fn start(dir: &Path, model: Option<&str>) -> (Child, String) {
     server(dir, model, None).await
@@ -24,6 +26,19 @@ async fn configured(
     peer: Option<&str>,
     repos: Option<&str>,
 ) -> (Child, String) {
+    let mut cmd = command(dir, model);
+    if let Some(value) = repos {
+        cmd.env("INVESTIGATE_REPOS", value);
+    }
+    if let Some(token) = peer {
+        cmd.env("PEER_TOKEN", token);
+    }
+    launch(&mut cmd).await
+}
+
+mod support;
+
+fn command(dir: &Path, model: Option<&str>) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_dee-server"));
     cmd.env_clear()
         .env("PATH", std::env::var_os("PATH").unwrap())
@@ -32,20 +47,18 @@ async fn configured(
         .env("PI_OFFLINE", "1")
         .stdout(Stdio::piped())
         .kill_on_drop(true);
-    if let Some(value) = repos {
-        cmd.env("INVESTIGATE_REPOS", value);
-    }
-    if let Some(token) = peer {
-        cmd.env("PEER_TOKEN", token);
-    }
     if let Some(url) = model {
         cmd.env("LLM_BASE_URL", url)
             .env("LLM_MODEL", "gpt-5.4")
             .env("LLM_API_KEY", uuid::Uuid::new_v4().to_string());
-        if let Some(bin) = std::env::var_os("DEE_CODEX_BIN") {
+        if let Some(bin) = support::codex_bin() {
             cmd.env("DEE_CODEX_BIN", bin);
         }
     }
+    cmd
+}
+
+async fn launch(cmd: &mut Command) -> (Child, String) {
     let mut child = cmd.spawn().unwrap();
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let line = timeout(Duration::from_secs(8), lines.next_line())
@@ -53,10 +66,11 @@ async fn configured(
         .unwrap()
         .unwrap()
         .unwrap();
-    let addr = line
+    let port = line
         .strip_prefix("Dee listening on http://127.0.0.1:")
+        .or_else(|| line.strip_prefix("Dee listening on http://0.0.0.0:"))
         .unwrap();
-    (child, format!("http://127.0.0.1:{addr}"))
+    (child, format!("http://127.0.0.1:{port}"))
 }
 
 #[tokio::test]
@@ -235,12 +249,31 @@ async fn api_persists_and_rejects_cross_origin_writes() {
     assert_eq!(data[0]["id"], 1);
 }
 
+async fn provider(mock: Router) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+    url
+}
+
+fn response_events(text: String) -> ([(&'static str, &'static str); 1], String) {
+    let item = json!({"type":"message","id":"msg_a","role":"assistant","phase":"final_answer",
+        "content":[{"type":"output_text","text":text}]});
+    let events = [
+        json!({"type":"response.created","response":{"id":"resp_a"}}),
+        json!({"type":"response.output_item.done","item":item}),
+        json!({"type":"response.completed","response":{"id":"resp_a","status":"completed",
+            "usage":{"input_tokens":5,"output_tokens":3,"total_tokens":8}}}),
+    ]
+    .map(|event| format!("data: {event}\n\n"))
+    .concat();
+    ([("content-type", "text/event-stream")], events)
+}
+
 #[tokio::test]
 #[ignore = "requires native Codex CLI; uses only a loopback Responses endpoint"]
 async fn chat_with_native_codex_and_dee_tool() {
     let dir = tempfile::tempdir().unwrap();
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/v1", listener.local_addr().unwrap());
     let mock=Router::new().route("/v1/responses",post(|Json(body):Json<Value>|async move{
         let input=body["input"].as_array().unwrap().last().unwrap().to_string();
         let peer=input.contains("peer-fixture");
@@ -267,17 +300,9 @@ async fn chat_with_native_codex_and_dee_tool() {
         }else{
             json!({"text":"","tool":"remind_me","arguments":json!({"text":"提醒测试","minutes":15}).to_string()})
         };
-        let item=json!({"type":"message","id":"msg_a","role":"assistant","phase":"final_answer",
-            "content":[{"type":"output_text","text":if peer{"peer answer".to_owned()}else{answer.to_string()}}]});
-        let events=[
-            json!({"type":"response.created","response":{"id":"resp_a"}}),
-            json!({"type":"response.output_item.done","item":item}),
-            json!({"type":"response.completed","response":{"id":"resp_a","status":"completed",
-                "usage":{"input_tokens":5,"output_tokens":3,"total_tokens":8}}}),
-        ].map(|event|format!("data: {event}\n\n")).concat();
-        ([("content-type","text/event-stream")],events)
+        response_events(if peer { "peer answer".to_owned() } else { answer.to_string() })
     }));
-    tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
+    let url = provider(mock).await;
     let token = format!(
         "{}{}",
         uuid::Uuid::new_v4().simple(),

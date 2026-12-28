@@ -1,8 +1,8 @@
-# <img src="apps/desktop/assets/icon.png" width="46" alt=""> Dee · Xiao D
+# <img src="crates/dee-desktop/assets/icon.png" width="46" alt=""> Dee · Xiao D
 
 **A self-hosted personal AI assistant with a memory you can inspect and revise.** Manage preferences on the web or desktop. Connect Codex to the Rust server to chat, delegate work and review results.
 
-[35-second walkthrough](docs/showcase/memory.mp4) · [Run locally](#run-locally) · [简体中文](README.zh-CN.md) · [Configuration](docs/CONFIGURATION.md) · [Desktop](apps/desktop/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Resident Agent contracts](docs/RESIDENT_AGENT_CONTRACTS.md)
+[35-second walkthrough](docs/showcase/memory.mp4) · [Run locally](#run-locally) · [简体中文](README.zh-CN.md) · [Configuration](docs/CONFIGURATION.md) · [Desktop](crates/dee-desktop/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Resident Agent contracts](docs/RESIDENT_AGENT_CONTRACTS.md)
 
 ### What happens when a rule expires?
 
@@ -157,12 +157,13 @@ React and TypeScript use esbuild for the UI. Cargo builds the server and desktop
 | `apps/web` | Xiao D's avatar, workspace, conversation interface and interactions |
 | `crates/dee-desktop` | Native WebView and local backend lifecycle |
 | `crates/dee-server` | Sole API server, Codex execution, storage, scheduling and channels |
-| `packages/contracts` | Shared frontend/backend protocol types |
+| `crates/dee-protocol` | Rust data contracts and TypeScript generator |
+| `packages/contracts` | Generated TypeScript data types and browser interfaces |
 | `crates/dee-core` | Task states and transitions |
 | `crates/dee-web` | Assets and HTTP/WebSocket gateway |
 | `crates/dee-wechat` | Optional Rust iLink bridge, built as `wx-bot` |
-| `apps/desktop` and legacy packages | TypeScript compatibility suite |
-| `tests/integration` | Cross-module API and recovery verification |
+| `crates/dee-cli` | Workspace commands via `cargo dee --help` |
+| `crates/dee-server/tests`, `crates/dee-web/tests` | Cross-module API and recovery verification |
 
 ```bash
 pnpm run check
@@ -178,7 +179,7 @@ Automated tests cover local simulated models, APIs, persistence and recovery. Th
 
 ## Further reading
 
-[Getting started](docs/GETTING_STARTED.md) · [Desktop app](apps/desktop/README.md) · [Configuration](docs/CONFIGURATION.md) · [Deployment](docs/DEPLOYMENT.md) · [WeChat and Teams](docs/WECHAT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [v3 design record](docs/V3_PLAN.md) · [Knowledge requirements](docs/KNOWLEDGE_FEATURE_REQUIREMENTS.md)
+[Getting started](docs/GETTING_STARTED.md) · [Desktop app](crates/dee-desktop/README.md) · [Configuration](docs/CONFIGURATION.md) · [Deployment](docs/DEPLOYMENT.md) · [WeChat and Teams](docs/WECHAT.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [v3 design record](docs/V3_PLAN.md) · [Knowledge requirements](docs/KNOWLEDGE_FEATURE_REQUIREMENTS.md)
 
 Some guides describe earlier Task Center interfaces and historical designs. Follow the interface in your running version; planned features are not evidence of implemented capabilities.
 

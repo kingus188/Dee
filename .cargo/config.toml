@@ -1,0 +1,2 @@
+[alias]
+dee = "run --quiet --locked -p dee-cli --"

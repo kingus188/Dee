@@ -36,11 +36,11 @@
 
 ## 实现位置
 
-- 桌面文件服务：[catalog.ts](../apps/desktop/src/skills/catalog.ts)、[scanner.ts](../apps/desktop/src/skills/scanner.ts)、[metadata.ts](../apps/desktop/src/skills/metadata.ts)、[filesystem.ts](../apps/desktop/src/skills/filesystem.ts)、[state.ts](../apps/desktop/src/skills/state.ts)、[importer.ts](../apps/desktop/src/skills/importer.ts)、[model.ts](../apps/desktop/src/skills/model.ts)。
-- 桌面桥：[skills-ipc.ts](../apps/desktop/src/skills-ipc.ts)、[skills-preload.cts](../apps/desktop/src/skills-preload.cts)、[main.ts](../apps/desktop/src/main.ts)。业务窗口继续保持沙箱、上下文隔离和关闭 Node 集成，设置窗口使用原有独立预加载。
+- [桌面文件服务](../crates/dee-desktop/src/agent/skills.rs)负责扫描、读取和导入。
+- [桌面桥](../crates/dee-desktop/src/agent/bridge.js)向本机页面提供技能接口，[原生命令](../crates/dee-desktop/src/agent/mod.rs)负责校验请求。
 - 页面及接线：[LocalSkillsPage.tsx](../apps/web/src/workspace/LocalSkillsPage.tsx)、[useLocalSkills.ts](../apps/web/src/workspace/useLocalSkills.ts)、[WorkspaceData.tsx](../apps/web/src/workspace/WorkspaceData.tsx)、[App.tsx](../apps/web/src/ui/App.tsx)、[WorkspaceNavigation.tsx](../apps/web/src/ui/WorkspaceNavigation.tsx)、[workspace.css](../apps/web/public/workspace.css)。
 - 前端协议：[local-skills.ts](../packages/contracts/src/local-skills.ts)与[契约导出](../packages/contracts/src/index.ts)。桌面实现使用结构兼容类型，保持现有包依赖边界。
-- 测试：[桌面目录行为](../apps/desktop/tests/local-skills.test.ts)、[IPC 边界](../apps/desktop/tests/local-skills-ipc.test.ts)、[预加载暴露](../apps/desktop/tests/local-skills-preload.test.ts)、[启动兼容](../apps/desktop/tests/startup.test.ts)、[页面行为](../apps/web/tests/local-skills.test.tsx)、[原有内容导航](../apps/web/tests/direct-chat.test.tsx)。
+- [桌面目录测试](../crates/dee-desktop/src/agent/skills/tests.rs)、[桌面桥测试](../crates/dee-desktop/src/agent/bridge.test.cjs)和[页面测试](../apps/web/tests/local-skills.test.tsx)覆盖本机技能操作。
 
 ## 文件和调用边界
 

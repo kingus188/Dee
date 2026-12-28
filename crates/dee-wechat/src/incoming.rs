@@ -255,6 +255,32 @@ pub async fn poll(bot: Arc<Bot>) {
 }
 
 #[test]
+fn quotes_keep_the_original_bridge_format_and_unicode_limit() {
+    let text = json!({"type":1,"text_item":{"text":" 好的 "}});
+    for (reference, expected) in [
+        (Value::Null, ""),
+        (json!({}), ""),
+        (json!({"title":" 目标聊天 "}), "目标聊天"),
+        (json!({"message_item":text}), "好的"),
+        (json!({"title":"摘要","message_item":text}), "摘要 | 好的"),
+        (json!({"title":"好的","message_item":text}), "好的"),
+        (json!({"message_item":{"type":2}}), "[图片]"),
+        (json!({"message_item":{"type":3}}), "[语音]"),
+        (
+            json!({"message_item":{"type":3,"voice_item":{"text":" 转写 "}}}),
+            "转写",
+        ),
+        (json!({"message_item":{"type":4}}), "[文件]"),
+        (json!({"message_item":{"type":5}}), "[视频]"),
+    ] {
+        assert_eq!(quote(&reference), expected);
+    }
+    let limit = "😀".repeat(500);
+    assert_eq!(quote(&json!({"title":limit})), limit);
+    assert_eq!(quote(&json!({"title":"😀".repeat(501)})), limit + "…");
+}
+
+#[test]
 fn local_grant_requires_the_pinned_login_and_direct_content() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join(format!("{:x}", Sha256::digest(b"owner")));

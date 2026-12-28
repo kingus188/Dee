@@ -29,7 +29,7 @@ Rust 仅从进程环境或 `LLM_MODELS_FILE` 加载模型配置，不会从旧�
 | `LLM_MAX_TOKENS` | 旧版 | Rust 仅校验模型目录中的 `maxTokens`，不保证限制输出 |
 | `DEMO_PASSWORD` | 空 | HTTP Basic Auth 密码；默认生产模式必须配置，用户名固定 `demo`；验证后可建立浏览器会话。`AUTH_DISABLED=1` 时忽略此密码 |
 | `AUTH_DISABLED` | `0` | 仅显式设为 `1` 时启用自用免登录模式：首页、普通 HTTP API、网页 WebSocket 不验证密码或会话，旧认证头也不阻止访问；双端协作仍独立验证配对凭据。保留生产模式、同源校验、业务审批和独立通道令牌。服务监听 `0.0.0.0` 以支持容器代理；公网网页入口会允许匿名访问 |
-| `PEER_TOKEN` | 空 | 双端协作独立凭据，使用 32 个随机字节的 base64url 编码（43 字符）；授权 `/api/peers/*` 的 HTTP 请求及 `/api/peers/socket` 连接内认证，不授予普通业务接口或网页 `/api/socket` 的额外权限。自用免登录模式仍须验证此凭据，客户端按服务器地址加密保存，不提交到 Git |
+| `PEER_TOKEN` | 空 | 双端协作独立凭据，使用 32 个随机字节的 base64url 编码（43 字符）；授权 `/api/peers/*` 的 HTTP 请求及 `/api/peers/socket` 连接内认证，不授予普通业务接口或网页 `/api/socket` 的额外权限。自用免登录模式仍须验证此凭据，本机客户端通过 `DEE_PEER_URL` 指定协作服务器，从进程环境读取配对令牌 |
 | `HOST_PORT` | `3300` | Docker 映射到宿主机 `127.0.0.1` 的端口 |
 | `NOTIFY_WEBHOOK_URL` | 空 | 通用 Webhook 或飞书机器人地址；留空时不向外发送通知 |
 | `NOTIFY_WEBHOOK_KIND` | `generic` | `generic` JSON / `feishu` 文本机器人 |

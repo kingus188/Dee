@@ -38,7 +38,7 @@
 
 - `apps/web/src/api/socket.ts` 和 `packages/contracts/src/socket.ts` 定义浏览器连接与消息格式。
 - `crates/dee-server/src/transport.rs` 和 `crates/dee-web` 分别提供服务端接口与可选网关。
-- `apps/web/tests/socket.test.ts`、`tests/integration/chat-http.test.ts` 和 `tests/integration/web-server.test.ts` 验证客户端、对话及代理协议。
+- `apps/web/tests/socket.test.ts`、`crates/dee-server/tests/runtime/http/conversations.rs` 和 `crates/dee-web/tests/gateway.rs` 验证客户端、对话及代理协议。
 
 ## 对话样式调整（2026-10-13）
 

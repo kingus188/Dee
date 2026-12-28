@@ -188,3 +188,70 @@ async fn postgres_import() {
             .contains("冲突")
     );
 }
+
+#[test]
+fn reads_original_durable_document_definitions_from_the_frozen_snapshot() {
+    let snapshot: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/durable-definitions.json"
+    ))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    tests::fixture(dir.path());
+    let path = dir.path().join("agent.sqlite");
+    let db = Connection::open(&path).unwrap();
+    db.execute_batch("DELETE FROM documents; DELETE FROM document_revisions;")
+        .unwrap();
+    for (n, spec) in snapshot["documents"].as_array().unwrap().iter().enumerate() {
+        let id = n as i64 + 1;
+        let kind = spec["kind"].as_str().unwrap();
+        let scope = spec["scope"].as_str().unwrap();
+        let mut header = json!({"id":id,"kind":kind,"createdAt":1,"scope":{"kind":scope}});
+        let owner = if scope == "conversation" {
+            header["scope"]["conversationId"] = json!(2);
+            2
+        } else {
+            0
+        };
+        for key in ["fork", "history"] {
+            if let Some(value) = spec.get(key) {
+                header[key] = value.clone();
+            }
+        }
+        db.execute(
+            r#"INSERT INTO documents VALUES(?,?,0,'""',?,?,1,NULL,?)"#,
+            params![
+                id,
+                spec["kind"].to_string(),
+                scope,
+                owner,
+                header.to_string()
+            ],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO document_revisions VALUES(?,1,'base',?,?)",
+            params![
+                id,
+                spec["version"].as_i64().unwrap(),
+                spec["initial"].to_string()
+            ],
+        )
+        .unwrap();
+        if kind != "app.notes" {
+            let value = scoped_document(&db, kind, (owner != 0).then_some(owner)).unwrap();
+            assert_eq!(value.as_ref(), Some(&spec["initial"]), "{kind}");
+        }
+    }
+    let index = document(&db, "app.index").unwrap().unwrap();
+    assert_eq!(excluded(&db, &index).unwrap(), HashSet::from([1]));
+    task_history::History::read(&db, 2).unwrap();
+    drop(db);
+    let data = business::agent(path.to_str().unwrap(), false).unwrap();
+    let notes = snapshot["documents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|spec| spec["kind"] == "app.notes")
+        .unwrap();
+    assert_eq!(data.notes[&2], notes["initial"]);
+}

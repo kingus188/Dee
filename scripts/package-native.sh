@@ -3,7 +3,8 @@ set -eu
 cd "$(dirname "$0")/.."
 
 test "$(uname -s)" = Darwin || { echo "Packaging Dee.app requires macOS" >&2; exit 1; }
-for file in target/release/dee-desktop target/release/dee-server apps/web/dist/index.html; do
+release_dir=${CARGO_TARGET_DIR:-target}/release
+for file in "$release_dir/dee-desktop" "$release_dir/dee-server" apps/web/dist/index.html; do
     test -f "$file" || { echo "Missing build output: $file" >&2; exit 1; }
 done
 
@@ -22,7 +23,7 @@ trap cleanup EXIT
 app="$stage/Dee.app"
 contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources/web"
-install -m 755 target/release/dee-desktop target/release/dee-server "$contents/MacOS/"
+install -m 755 "$release_dir/dee-desktop" "$release_dir/dee-server" "$contents/MacOS/"
 case "$(uname -m)" in
     arm64) arch=arm64 ;;
     x86_64) arch=x64 ;;
@@ -33,7 +34,7 @@ test "$#" = 1 && test -x "$1" || { echo "Expected one native Codex SDK binary fo
 install -m 755 "$1" "$contents/MacOS/codex"
 codesign --verify "$contents/MacOS/codex"
 install -m 644 node_modules/@openai/codex-sdk/LICENSE "$contents/Resources/Codex-LICENSE"
-install -m 644 apps/desktop/assets/icon.icns "$contents/Resources/"
+install -m 644 crates/dee-desktop/assets/icon.icns "$contents/Resources/"
 rsync -r --exclude='.*' --exclude='*.map' --exclude='*.ts' --exclude='*.tsbuildinfo' \
     apps/web/dist/ "$contents/Resources/web/"
 cat > "$contents/Info.plist" <<EOF

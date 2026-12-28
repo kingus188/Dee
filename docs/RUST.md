@@ -1,6 +1,6 @@
 # Rust 运行与迁移
 
-默认运行入口使用 Rust，包括 API、任务执行、Web 网关、macOS 桌面壳和可选微信桥。网页与桌面共用 `apps/web` 的 React 界面。API 服务端源码统一在 `crates/dee-server`。Electron 和 Pi Durable 相关代码用于兼容性测试。Node.js 仍用于构建界面和运行兼容测试。
+默认运行入口使用 Rust，包括 API、任务执行、Web 网关、macOS 桌面壳和可选微信桥。网页与桌面共用 `apps/web` 的 React 界面。API 服务端源码统一在 `crates/dee-server`。Node.js 用于前端构建、类型检查和界面测试。原生程序和运维工具由 Cargo 构建。
 
 ## 本机启动
 
@@ -29,6 +29,8 @@ macOS 运行 `pnpm run desktop:package` 生成临时签名的 `dist/desktop/Dee.
 macOS 本机模式通过 Codex app-server、Claude Code、OMP、Pi 或通用 ACP 程序运行会话。客户端按本机安装与登录情况提供选项，支持工作目录、模型配置、过程记录、交互审批、停止与原生会话恢复。外部程序的协议和可用权限各不相同。只在本机回环首页提供原生 Agent 与技能目录接口。会话保存在 `~/Library/Application Support/Dee/native-agent`。
 
 在 Dee 菜单按 `Cmd+,` 可打开连接设置。确认后在新窗口启动，保留原窗口；下次默认地址保存在 `~/Library/Application Support/Dee/server-url`。选择本机模式可清除记录。显式命令行 `--local` 或进程环境中的服务器地址优先。
+
+连接 HTTPS 服务时，在 Dee 菜单选择“登录当前服务器…”。口令用于向当前服务器换取一小时有效的会话，服务器重启或会话过期后重新登录。macOS 桌面端会领取邮件提醒，确认系统已展示后再回执。旧版 Electron 的口令、证书例外和设备配对设置需要重新配置。
 
 ### 设备协作
 
@@ -81,4 +83,4 @@ macOS 本机模式通过 Codex app-server、Claude Code、OMP、Pi 或通用 ACP
 
 ### 复核方式
 
-`npm run check` 检查 Rust、TypeScript 与依赖边界。`npm test` 运行默认 Rust 测试和兼容测试。集成用例直接启动 Rust 二进制，业务数据使用临时 SQLite。`cargo test --workspace --locked -- --include-ignored` 还会启动隔离 PostgreSQL 和原生 Codex CLI，需提供 PostgreSQL 命令行工具和原生 Codex。模型回环测试只使用本机模拟的 Responses 服务。
+`npm run check` 检查 Rust、TypeScript 与依赖边界。`npm test` 运行 Rust 单元测试、进程级集成测试和网页测试。集成用例直接启动 Rust 二进制，业务数据使用临时 SQLite。`cargo test --workspace --locked -- --include-ignored` 还会启动隔离 PostgreSQL 和原生 Codex CLI，需提供 PostgreSQL 命令行工具和原生 Codex。模型回环测试只使用本机模拟的 Responses 服务。

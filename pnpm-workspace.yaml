@@ -3,10 +3,4 @@ packages:
   - packages/*
 
 allowBuilds:
-  electron: true
   esbuild: true
-  "@google/genai": false
-  protobufjs: false
-
-minimumReleaseAgeExclude:
-  - electron@44.9.3

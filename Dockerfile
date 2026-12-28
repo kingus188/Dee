@@ -3,16 +3,11 @@ RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/contracts/package.json ./packages/contracts/
-COPY packages/runtime/package.json ./packages/runtime/
-COPY packages/features/package.json ./packages/features/
-COPY packages/channel-wechat/package.json ./packages/channel-wechat/
 COPY apps/web/package.json ./apps/web/
-COPY apps/desktop/package.json ./apps/desktop/
-RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile
+RUN pnpm install --frozen-lockfile
 COPY tsconfig.json tsconfig.base.json ./
 COPY packages ./packages
 COPY apps ./apps
-COPY tests ./tests
 COPY scripts ./scripts
 RUN pnpm --filter @assistant/web run build
 RUN cp "$(find node_modules/.pnpm -path '*/vendor/*/bin/codex' -type f -print -quit)" /tmp/codex && /tmp/codex --version

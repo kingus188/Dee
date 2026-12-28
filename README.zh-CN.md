@@ -1,8 +1,8 @@
-# <img src="apps/desktop/assets/icon.png" width="46" alt=""> Dee · 小 D
+# <img src="crates/dee-desktop/assets/icon.png" width="46" alt=""> Dee · 小 D
 
 **一个可以自己部署的个人 AI 助手。** 你可以告诉小 D 一条工作约定，在网页或桌面端查看它的来源，也可以在约定失效时撤回它。服务端使用 Rust，接入 Codex 后还可以对话、安排后台任务和验收结果。
 
-[35 秒演示](docs/showcase/memory.mp4) · [本机试用](#本机运行) · [English](README.md) · [配置说明](docs/CONFIGURATION.md) · [桌面端](apps/desktop/README.md) · [架构与开发](docs/ARCHITECTURE.md)
+[35 秒演示](docs/showcase/memory.mp4) · [本机试用](#本机运行) · [English](README.md) · [配置说明](docs/CONFIGURATION.md) · [桌面端](crates/dee-desktop/README.md) · [架构与开发](docs/ARCHITECTURE.md)
 
 ### 一条约定过期了，怎么办？
 
@@ -166,12 +166,13 @@ React 界面沿用 TypeScript 和 esbuild。默认服务和桌面壳使用 Cargo
 | `apps/web` | 小 D 的数字形象、对话和交互界面 |
 | `crates/dee-desktop` | Wry 系统 WebView 和本机服务生命周期 |
 | `crates/dee-server` | 唯一的 API 服务，负责 Codex 执行、任务调度、数据与通道 |
-| `packages/contracts` | 前后端共同使用的协议类型 |
+| `crates/dee-protocol` | Rust 协议定义和 TypeScript 生成器 |
+| `packages/contracts` | 自动生成的数据类型和手写浏览器接口 |
 | `crates/dee-core` | Rust 任务状态与转换 |
 | `crates/dee-web` | 静态资源、HTTP 与 WebSocket 网关 |
 | `crates/dee-wechat` | 可选的微信 iLink 桥，沿用 `wx-bot` 服务名 |
-| `apps/desktop` 和旧 `packages` | 原 TypeScript 实现，保留兼容性测试 |
-| `tests/integration` | 跨模块接口与恢复行为验证 |
+| `crates/dee-cli` | 运行 `cargo dee --help` 查看构建、打包和运维命令 |
+| `crates/dee-server/tests`, `crates/dee-web/tests` | 跨模块接口与恢复行为验证 |
 
 ```bash
 pnpm run check
@@ -187,7 +188,7 @@ pnpm test
 
 ## 更多文档
 
-[快速开始](docs/GETTING_STARTED.md) · [桌面程序](apps/desktop/README.md) · [配置](docs/CONFIGURATION.md) · [部署与备份](docs/DEPLOYMENT.md) · [微信与 Teams](docs/WECHAT.md) · [故障排查](docs/TROUBLESHOOTING.md) · [v3 设计记录](docs/V3_PLAN.md) · [知识库需求](docs/KNOWLEDGE_FEATURE_REQUIREMENTS.md)
+[快速开始](docs/GETTING_STARTED.md) · [桌面程序](crates/dee-desktop/README.md) · [配置](docs/CONFIGURATION.md) · [部署与备份](docs/DEPLOYMENT.md) · [微信与 Teams](docs/WECHAT.md) · [故障排查](docs/TROUBLESHOOTING.md) · [v3 设计记录](docs/V3_PLAN.md) · [知识库需求](docs/KNOWLEDGE_FEATURE_REQUIREMENTS.md)
 
 部分文档记录了早期任务中心界面和历史设计；具体界面操作以所运行版本为准，功能规划不代表已实现能力。
 

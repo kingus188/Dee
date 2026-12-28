@@ -1,3 +1,4 @@
+use dee_protocol::model_settings::{ModelChoice, ModelSettings};
 use rusqlite::{Connection, OptionalExtension};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -117,14 +118,20 @@ impl Catalog {
         let selected = Self::selection(db)?
             .filter(|id| self.entries.iter().any(|m| m.id == *id))
             .unwrap_or_else(|| active.to_owned());
-        let models: Vec<_> = self
+        let models = self
             .entries
             .iter()
-            .map(|m| json!({"id":m.id,"name":m.name.as_ref().unwrap_or(&m.id)}))
+            .map(|model| ModelChoice {
+                id: model.id.clone(),
+                name: model.name.as_ref().unwrap_or(&model.id).clone(),
+            })
             .collect();
-        Ok((
-            200,
-            json!({"models":models,"activeModel":active,"selectedModel":selected,"restartRequired":active!=selected}),
-        ))
+        let settings = ModelSettings {
+            models,
+            restart_required: active != selected,
+            active_model: active.to_owned(),
+            selected_model: selected,
+        };
+        Ok((200, json!(settings)))
     }
 }
