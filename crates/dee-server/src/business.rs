@@ -25,7 +25,7 @@ use tokio_postgres::{Client, Config, NoTls};
 
 pub enum Business {
     Postgres {
-        config: Config,
+        config: Box<Config>,
         client: Mutex<Client>,
     },
     Sqlite(std::path::PathBuf),
@@ -79,7 +79,7 @@ impl Business {
             .await
             .map_err(|_| "无法连接或初始化业务 PostgreSQL 数据库")?;
         Ok(Self::Postgres {
-            config,
+            config: Box::new(config),
             client: Mutex::new(client),
         })
     }
