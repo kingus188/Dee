@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 
+mod owner;
 mod settings;
 mod worker;
 pub use worker::work;
@@ -31,6 +32,14 @@ pub fn init(db: &Connection) -> Result<()> {
             UNIQUE(peer,message_id));
         CREATE INDEX IF NOT EXISTS wechat_due ON wechat_messages(state,next_at);
         CREATE INDEX IF NOT EXISTS wechat_history ON wechat_messages(peer,id);
+        CREATE TABLE IF NOT EXISTS wechat_owner_turns(
+            message INTEGER PRIMARY KEY REFERENCES wechat_messages(id) ON DELETE CASCADE,
+            accepted_at INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS wechat_parts(
+            message INTEGER NOT NULL REFERENCES wechat_messages(id) ON DELETE CASCADE,
+            seq INTEGER NOT NULL, text TEXT NOT NULL, sent INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(message,seq));
+        CREATE INDEX IF NOT EXISTS wechat_unsent ON wechat_parts(message,seq) WHERE sent=0;
         CREATE TABLE IF NOT EXISTS app_wechat_settings(
             id INTEGER PRIMARY KEY CHECK(id=1), config TEXT NOT NULL);
         CREATE TEMP TABLE IF NOT EXISTS wechat_boot AS SELECT config FROM app_wechat_settings WHERE id=1;
@@ -180,6 +189,12 @@ fn receive(
         params![peer, id, message, quote],
     )?;
     if inserted != 0 {
+        if binding == "primary" && quote.is_empty() && owner::approved(wxid, body) {
+            tx.execute(
+                "INSERT INTO wechat_owner_turns(message,accepted_at) VALUES(?,unixepoch())",
+                [tx.last_insert_rowid()],
+            )?;
+        }
         // A fresh inbound context only refreshes this sender's retry window.
         tx.execute(
             "UPDATE wechat_messages SET next_at=0 WHERE peer=? AND state='pending'",

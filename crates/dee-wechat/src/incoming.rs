@@ -6,7 +6,8 @@ use crate::{
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use sha2::{Digest, Sha256};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio::time::sleep;
 
 #[derive(Deserialize)]
@@ -57,6 +58,41 @@ fn quote(reference: &Value) -> String {
 }
 
 impl Message {
+    // A local grant is outside the HTTP API. A webhook key alone cannot authorize a Mac task.
+    fn grant_owner_turn(
+        &self,
+        binding: &str,
+        login_id: &str,
+        body: &[u8],
+        root: Option<PathBuf>,
+    ) -> Result<Option<PathBuf>> {
+        let Some(root) = root else {
+            return Ok(None);
+        };
+        let Some([item]) = self.item_list.as_deref() else {
+            return Ok(None);
+        };
+        let text = match item["type"].as_u64() {
+            Some(1) => &item["text_item"]["text"],
+            Some(3) => &item["voice_item"]["text"],
+            _ => return Ok(None),
+        };
+        let owner = format!("{:x}", Sha256::digest(self.from_user_id.as_bytes()));
+        if binding != "primary"
+            || self.from_user_id != login_id
+            || !root.is_absolute()
+            || root.is_symlink()
+            || root.file_name().and_then(|s| s.to_str()) != Some(owner.as_str())
+            || !item["ref_msg"].is_null()
+            || text.as_str().is_none_or(|s| s.trim().is_empty())
+        {
+            return Ok(None);
+        }
+        let path = root.join(format!("{:x}", Sha256::digest(body)));
+        atomic(&path, b"")?;
+        Ok(Some(path))
+    }
+
     fn payload(&self, bot: &Bot, id: &str, has_token: bool) -> Value {
         let mut text = Vec::new();
         let mut voice = "";
@@ -136,15 +172,22 @@ impl Message {
             return Ok(());
         }
         let token = bot.store.context(sender, self.context_token.as_deref())?;
-        let body = self.payload(bot, &id, token.is_some());
+        let body = serde_json::to_vec(&self.payload(bot, &id, token.is_some()))
+            .map_err(|_| "cannot encode webhook")?;
+        let root = std::env::var_os("DEE_WECHAT_OWNER_DIR").map(PathBuf::from);
+        let grant = self.grant_owner_turn(&bot.name, &bot.session.ilink_user_id, &body, root)?;
         let response = bot
             .http
             .post(&bot.webhook)
             .bearer_auth(&bot.key)
-            .json(&body)
+            .header("Content-Type", "application/json")
+            .body(body)
             .send()
-            .await
-            .map_err(|_| "webhook unavailable")?;
+            .await;
+        if let Some(path) = grant {
+            std::fs::remove_file(path).map_err(|_| "cannot clear local grant")?;
+        }
+        let response = response.map_err(|_| "webhook unavailable")?;
         if !response.status().is_success() {
             return Err("webhook rejected message");
         }
@@ -209,4 +252,31 @@ pub async fn poll(bot: Arc<Bot>) {
             }
         }
     }
+}
+
+#[test]
+fn local_grant_requires_the_pinned_login_and_direct_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join(format!("{:x}", Sha256::digest(b"owner")));
+    std::fs::create_dir(&root).unwrap();
+    let grant = |sender: &str, login: &str, binding: &str, item: Value| {
+        let msg: Message = serde_json::from_value(json!({
+            "message_id": 1, "from_user_id": sender, "item_list": [item]
+        }))
+        .unwrap();
+        msg.grant_owner_turn(binding, login, b"body", Some(root.clone()))
+            .unwrap()
+    };
+    let plain = json!({"type":1,"text_item":{"text":"电脑状态"}});
+    assert!(grant("other", "other", "primary", plain.clone()).is_none());
+    assert!(grant("owner", "other", "primary", plain.clone()).is_none());
+    assert!(grant("owner", "owner", "secondary", plain.clone()).is_none());
+    let mut quoted = plain.clone();
+    quoted["ref_msg"] = json!({"title":"third party"});
+    assert!(grant("owner", "owner", "primary", quoted).is_none());
+    assert!(grant("owner", "owner", "primary", json!({"type":3})).is_none());
+    assert_eq!(root.read_dir().unwrap().count(), 0);
+    let path = grant("owner", "owner", "primary", plain).unwrap();
+    assert_eq!(path, root.join(format!("{:x}", Sha256::digest(b"body"))));
+    assert!(path.is_file());
 }

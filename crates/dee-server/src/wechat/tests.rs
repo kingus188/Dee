@@ -200,6 +200,54 @@ fn tool_outputs_are_never_sent_and_generation_retries_are_bounded() {
 }
 
 #[test]
+fn owner_turns_exclude_unverified_history_and_never_replay_actions() {
+    let db = open();
+    let mut forged = input("alice", "1");
+    forged["owner"] = json!(true);
+    post(&db, forged);
+    let ordinary = claim(&db, Generate, 1).unwrap().unwrap();
+    assert_ne!(
+        transcript(&db, &ordinary).unwrap()[0]["content"],
+        owner::INSTRUCTIONS
+    );
+    generated(
+        &db,
+        &ordinary,
+        Some(json!({"text":"ordinary","tool":""})),
+        1,
+    )
+    .unwrap();
+    let sent = claim(&db, Send, 2).unwrap().unwrap();
+    delivered(&db, &sent, 200, 2).unwrap();
+
+    let id = -post(&db, input("alice", "2")).1["submissionId"]
+        .as_i64()
+        .unwrap();
+    db.execute("INSERT INTO wechat_owner_turns VALUES(?,unixepoch())", [id])
+        .unwrap();
+    let first = claim(&db, Generate, 3).unwrap().unwrap();
+    let messages = transcript(&db, &first).unwrap();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["content"], owner::INSTRUCTIONS);
+    let recovered = claim(&db, Generate, 250).unwrap().unwrap();
+    assert!(!owner::can_start(&db, id, 2).unwrap());
+    generated(&db, &recovered, None, 250).unwrap();
+    assert!(claim(&db, Generate, 2000).unwrap().is_none());
+    let notice = claim(&db, Send, 251).unwrap().unwrap();
+    assert!(
+        payload(&db, &notice).unwrap()["text"]
+            .as_str()
+            .unwrap()
+            .contains("未确认")
+    );
+    post(&db, input("alice", "3"));
+    let next = claim(&db, Generate, 252).unwrap().unwrap();
+    let history = transcript(&db, &next).unwrap();
+    assert_eq!(history.len(), 4);
+    assert_eq!(history[2]["content"], "ordinary");
+}
+
+#[test]
 fn runtime_fails_closed_offline_or_with_unusable_credentials() {
     let never = || panic!("should not request environment credentials");
     assert!(settings::runtime(config(), true, never).is_none());
