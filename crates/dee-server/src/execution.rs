@@ -281,7 +281,16 @@ mod tests {
     #[ignore = "requires local initdb and pg_ctl on PATH"]
     async fn postgres_execution_and_recovery() {
         let (_cluster, url) = Business::test_postgres();
-        let biz = Business::open(&url).await.unwrap();
+        exercise_execution(Business::open(&url).await.unwrap()).await;
+    }
+
+    #[tokio::test]
+    async fn sqlite_execution_and_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        exercise_execution(Business::sqlite(dir.path().join("business.sqlite")).unwrap()).await;
+    }
+
+    async fn exercise_execution(biz: Business) {
         let db = local();
         let missing = Uuid::new_v4().to_string();
         assert_eq!(

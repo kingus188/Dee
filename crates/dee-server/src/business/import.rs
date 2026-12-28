@@ -30,10 +30,9 @@ impl Business {
     }
 
     async fn transfer(&self, board: Option<&str>, agent: Option<&str>) -> Result<Value> {
-        let mut client = self.client.lock().await;
-        if client.is_closed() {
-            *client = connect(&self.config).await?;
-        }
+        let Session::Postgres(mut client) = self.session().await? else {
+            return Err(Error(400, "旧版业务导入需要 PostgreSQL"));
+        };
         let tx = client.transaction().await?;
         let mut counts = Counts::default();
         tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':daylight:mutations',0))",&[]).await?;

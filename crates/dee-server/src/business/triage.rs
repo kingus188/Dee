@@ -20,38 +20,34 @@ impl Business {
     ) -> Result<String> {
         let source = item["id"].as_str().ok_or(INVALID)?;
         let key = format!("teams-triage:{:x}", Sha256::digest(source));
-        let mut client = self.client.lock().await;
-        if client.is_closed() {
-            *client = connect(&self.config).await?;
+        let mut store = self.session().await?;
+        let mut tx = store.begin().await?;
+        tx.lock_daylight().await?;
+        if let Write::Postgres(pg) = &mut tx {
+            pg.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':daylight:action:' || $1,0))",&[&key]).await?;
         }
-        let tx = client.transaction().await?;
-        // Match the TypeScript writer's lock order and permanent receipt, even after task deletion.
-        tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':daylight:mutations',0))",&[]).await?;
-        tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':daylight:action:' || $1,0))",&[&key]).await?;
         let check = || {
             current().map_err(|(status, _)| Error(status, "Teams 来源状态已变化或无法核对，请刷新"))
         };
         check()?;
-        let id = if let Some(row) = tx
-            .query_opt(
-                "SELECT result::jsonb->>'value' FROM daylight_actions WHERE key=$1",
-                &[&key],
-            )
-            .await?
-        {
-            let id: String = row.try_get(0)?;
+        let id = if let Some(previous) = daylight::pg_execution::receipt(&mut tx, &key).await? {
+            let id = previous["value"].as_str().ok_or(DB_ERROR)?.to_owned();
             uuid::Uuid::parse_str(&id).map_err(|_| DB_ERROR)?;
             id
         } else {
             let task = task_fields(item);
-            tx.execute("INSERT INTO daylight_projects(id,name,description,color) VALUES ($1,'收件箱','','lavender') ON CONFLICT(id) DO NOTHING",&[&task["projectId"].as_str().ok_or(INVALID)?]).await?;
-            let saved = daylight::run(&tx, "create_task", &task).await?;
+            execute!(
+                &mut tx,
+                "INSERT INTO daylight_projects(id,name,description,color) VALUES ($1,'收件箱','','lavender') ON CONFLICT(id) DO NOTHING",
+                &[&task["projectId"].as_str().ok_or(INVALID)?]
+            );
+            let saved = daylight::run(&mut tx, "create_task", &task).await?;
             let id = saved["id"].as_str().ok_or(DB_ERROR)?.to_owned();
-            tx.execute(
+            execute!(
+                &mut tx,
                 "INSERT INTO daylight_actions(key,result) VALUES($1,$2)",
                 &[&key, &json!({"value":id}).to_string()],
-            )
-            .await?;
+            );
             id
         };
         check()?;
@@ -84,6 +80,18 @@ async fn postgres_triage_rechecks_access_and_deduplicates_confirmations() {
     let (_cluster, url) = Business::test_postgres();
     let db = Business::open(&url).await.unwrap();
     let other = Business::open(&url).await.unwrap();
+    check_triage(db, other).await;
+}
+
+#[tokio::test]
+async fn sqlite_triage_rechecks_access_and_deduplicates_confirmations() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Business::sqlite(dir.path().join("business.sqlite")).unwrap();
+    check_triage(open(), open()).await;
+}
+
+#[cfg(test)]
+async fn check_triage(db: Business, other: Business) {
     let item =
         json!({"id":"triage-fixture","suggestedTitle":"确认 Teams 事项","text":"private content"});
     let checked = std::cell::Cell::new(false);
@@ -98,8 +106,17 @@ async fn postgres_triage_rechecks_access_and_deduplicates_confirmations() {
         .await;
     assert_eq!(refused.unwrap_err().0, 403);
     let counts = async || {
-        let row=db.client.lock().await.query_one("SELECT (SELECT count(*) FROM daylight_tasks),(SELECT count(*) FROM daylight_actions)",&[]).await.unwrap();
-        (row.get::<_, i64>(0), row.get::<_, i64>(1))
+        let sql =
+            "SELECT (SELECT count(*) FROM daylight_tasks),(SELECT count(*) FROM daylight_actions)";
+        match db.session().await.unwrap() {
+            Session::Postgres(client) => {
+                let row = client.query_one(sql, &[]).await.unwrap();
+                (row.get::<_, i64>(0), row.get::<_, i64>(1))
+            }
+            Session::Sqlite(db) => db
+                .query_row(sql, [], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap(),
+        }
     };
     assert_eq!(counts().await, (0, 0));
     let (one, two) = tokio::join!(

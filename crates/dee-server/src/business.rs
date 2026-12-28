@@ -1,6 +1,17 @@
+// SQLite needs ?N for numbered parameters that appear out of order.
+macro_rules! execute {
+    ($tx:expr, $sql:literal, &[$($arg:expr),* $(,)?] $(,)?) => {{
+        match $tx {
+            Write::Postgres(pg) => pg.execute($sql, &[$($arg),*]).await?,
+            Write::Sqlite(db) => db.execute(&$sql.replace('$', "?"), rusqlite::params![$($arg),*])? as u64,
+        }
+    }};
+}
+
 mod daylight;
 mod documents;
 mod import;
+mod sqlite;
 #[cfg(test)]
 mod tests;
 mod tools;
@@ -12,9 +23,12 @@ use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio_postgres::{Client, Config, NoTls};
 
-pub struct Business {
-    config: Config,
-    client: Mutex<Client>,
+pub enum Business {
+    Postgres {
+        config: Config,
+        client: Mutex<Client>,
+    },
+    Sqlite(std::path::PathBuf),
 }
 
 #[derive(Debug)]
@@ -64,7 +78,7 @@ impl Business {
         let client = connect(&config)
             .await
             .map_err(|_| "无法连接或初始化业务 PostgreSQL 数据库")?;
-        Ok(Self {
+        Ok(Self::Postgres {
             config,
             client: Mutex::new(client),
         })
@@ -75,7 +89,11 @@ impl Business {
         let mut report;
         let (action, args) = match (method, path) {
             ("GET", "/api/daylight/storage") => {
-                return Some((200, json!({"location":"PostgreSQL · Daylight"})));
+                let location = match self {
+                    Self::Postgres { .. } => "PostgreSQL · Daylight",
+                    Self::Sqlite(_) => "SQLite · Daylight",
+                };
+                return Some((200, json!({"location":location})));
             }
             ("GET", "/api/daylight") => ("snapshot", body),
             ("POST", "/api/daylight/tasks/save") => ("save_task", &body["task"]),
@@ -133,25 +151,77 @@ impl Business {
     }
 
     async fn run(&self, action: &str, args: &Value) -> Result<Value> {
-        let mut client = self.client.lock().await;
-        if client.is_closed() {
-            *client = connect(&self.config).await?;
-        }
-        let tx = client.transaction().await?;
+        let mut store = self.session().await?;
+        let mut tx = store.begin().await?;
         let data = match action {
-            "get_notes" | "export_notes" | "edit_note" => {
-                documents::notes(&tx, action, args).await?
-            }
-            "list_daily_reports" | "get_daily_report" | "save_daily_report" => {
-                documents::reports(&tx, action, args).await?
-            }
+            "get_notes" | "export_notes" | "edit_note" => match &mut tx {
+                Write::Postgres(pg) => documents::notes(pg, action, args).await?,
+                Write::Sqlite(db) => sqlite::notes(db, action, args)?,
+            },
+            "list_daily_reports" | "get_daily_report" | "save_daily_report" => match &mut tx {
+                Write::Postgres(pg) => documents::reports(pg, action, args).await?,
+                Write::Sqlite(db) => sqlite::reports(db, action, args)?,
+            },
             _ => {
-                // Use the same lock as the TS store, including during a rolling migration.
-                tx.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':daylight:mutations',0))", &[]).await?;
-                daylight::run(&tx, action, args).await?
+                tx.lock_daylight().await?;
+                daylight::run(&mut tx, action, args).await?
             }
         };
         tx.commit().await?;
         Ok(data)
+    }
+}
+
+// A SQLite session owns one connection. Closing it rolls back uncommitted work.
+enum Session<'a> {
+    Postgres(tokio::sync::MutexGuard<'a, Client>),
+    Sqlite(rusqlite::Connection),
+}
+
+enum Write<'a> {
+    Postgres(tokio_postgres::Transaction<'a>),
+    Sqlite(&'a mut rusqlite::Connection),
+}
+
+impl Business {
+    async fn session(&self) -> Result<Session<'_>> {
+        match self {
+            Self::Sqlite(path) => Ok(Session::Sqlite(sqlite::connect(path)?)),
+            Self::Postgres { config, client } => {
+                let mut client = client.lock().await;
+                if client.is_closed() {
+                    *client = connect(config).await?;
+                }
+                Ok(Session::Postgres(client))
+            }
+        }
+    }
+}
+
+impl Session<'_> {
+    async fn begin(&mut self) -> Result<Write<'_>> {
+        match self {
+            Self::Postgres(client) => Ok(Write::Postgres(client.transaction().await?)),
+            Self::Sqlite(db) => {
+                db.execute_batch("BEGIN IMMEDIATE")?;
+                Ok(Write::Sqlite(db))
+            }
+        }
+    }
+}
+
+impl Write<'_> {
+    async fn lock_daylight(&mut self) -> Result<()> {
+        if let Self::Postgres(pg) = self {
+            pg.query_one("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':daylight:mutations',0))", &[]).await?;
+        }
+        Ok(())
+    }
+    async fn commit(self) -> Result<()> {
+        match self {
+            Self::Postgres(pg) => pg.commit().await?,
+            Self::Sqlite(db) => db.execute_batch("COMMIT")?,
+        }
+        Ok(())
     }
 }

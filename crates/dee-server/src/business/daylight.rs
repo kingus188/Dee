@@ -1,11 +1,11 @@
 use super::*;
 use chrono::Utc;
+use rusqlite::OptionalExtension;
 use std::collections::HashSet;
-use tokio_postgres::Transaction;
 use uuid::Uuid;
 
 #[path = "pg_execution.rs"]
-mod pg_execution;
+pub(super) mod pg_execution;
 
 const INBOX: &str = "00000000-0000-5000-8000-000000000001";
 pub(super) const COLORS: [&str; 5] = ["peach", "lavender", "mint", "sky", "rose"];
@@ -63,21 +63,21 @@ fn validate_lists(task: &Value) -> Result<()> {
     Ok(())
 }
 
-async fn save_project(tx: &Transaction<'_>, p: &Value) -> Result<Value> {
+async fn save_project(tx: &mut Write<'_>, p: &Value) -> Result<Value> {
     let key = id(&p["id"])?;
     let name = text(&p["name"], 60, true)?.trim();
     let description = text(&p["description"], 240, false)?.trim();
     let color = choice(&p["color"], &COLORS, "请选择有效的颜色。")?;
-    let saved = tx.execute("INSERT INTO daylight_projects(id,name,description,color) VALUES ($1,$2,$3,$4)
+    let saved = execute!(tx,"INSERT INTO daylight_projects(id,name,description,color) VALUES ($1,$2,$3,$4)
         ON CONFLICT(id) DO UPDATE SET name=excluded.name,description=excluded.description,color=excluded.color
-        WHERE daylight_projects.deleted_at IS NULL", &[&key,&name,&description,&color]).await?;
+        WHERE daylight_projects.deleted_at IS NULL", &[&key,&name,&description,&color]);
     if saved == 0 {
         return Err(Error(409, "项目已删除，请刷新后重试。"));
     }
     Ok(json!({"id":key,"name":name,"description":description,"color":color}))
 }
 
-async fn save_task(tx: &Transaction<'_>, t: &Value) -> Result<Value> {
+async fn save_task(tx: &mut Write<'_>, t: &Value) -> Result<Value> {
     let key = id(&t["id"])?;
     let project = id(&t["projectId"])?;
     let title = text(&t["title"], 160, true)?.trim();
@@ -98,19 +98,29 @@ async fn save_task(tx: &Transaction<'_>, t: &Value) -> Result<Value> {
     let created = integer(&t["createdAt"]).ok_or(Error(400, "无效的创建时间。"))?;
     let pos = position(&t["position"])?;
     // Position and creation time survive stale editor saves. Only moves reorder tasks.
-    let saved = tx.execute("INSERT INTO daylight_tasks(id,project_id,title,description,status,priority,color,due_date,tags,checklist,created_at,position)
+    let saved = execute!(tx,"INSERT INTO daylight_tasks(id,project_id,title,description,status,priority,color,due_date,tags,checklist,created_at,position)
         SELECT $1,id,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12 FROM daylight_projects WHERE id=$2 AND deleted_at IS NULL
         ON CONFLICT(id) DO UPDATE SET project_id=excluded.project_id,title=excluded.title,description=excluded.description,
         status=excluded.status,priority=excluded.priority,color=excluded.color,due_date=excluded.due_date,tags=excluded.tags,
         checklist=excluded.checklist WHERE daylight_tasks.deleted_at IS NULL",
-        &[&key,&project,&title,&description,&status,&priority,&color,&due,&t["tags"].to_string(),&t["checklist"].to_string(),&created,&pos]).await?;
+        &[&key,&project,&title,&description,&status,&priority,&color,&due,&t["tags"].to_string(),&t["checklist"].to_string(),&created,&pos]);
     if saved == 0 {
         return Err(Error(409, "任务或所选项目已不存在，请刷新后重试。"));
     }
     get_task(tx, key).await
 }
 
-async fn projects(tx: &Transaction<'_>, key: Option<&str>) -> Result<Vec<Value>> {
+async fn projects(tx: &mut Write<'_>, key: Option<&str>) -> Result<Vec<Value>> {
+    let tx = match tx {
+        Write::Postgres(pg) => pg,
+        Write::Sqlite(db) => {
+            return sqlite::rows(
+                db,
+                "SELECT json_object('id',id,'name',name,'description',description,'color',color) FROM daylight_projects WHERE deleted_at IS NULL AND (?1 IS NULL OR id=?1) ORDER BY ordinal",
+                key,
+            );
+        }
+    };
     let rows = tx
         .query(
             "SELECT id,name,description,color FROM daylight_projects WHERE deleted_at IS NULL
@@ -127,7 +137,20 @@ async fn projects(tx: &Transaction<'_>, key: Option<&str>) -> Result<Vec<Value>>
         .collect())
 }
 
-async fn tasks(tx: &Transaction<'_>, key: Option<&str>) -> Result<Vec<Value>> {
+async fn tasks(tx: &mut Write<'_>, key: Option<&str>) -> Result<Vec<Value>> {
+    let tx = match tx {
+        Write::Postgres(pg) => pg,
+        Write::Sqlite(db) => return sqlite::rows(
+            db,
+            "SELECT json_object('id',id,'projectId',project_id,'title',title,'description',description,
+            'status',status,'priority',priority,'color',color,'dueDate',due_date,'tags',json(tags),'checklist',json(checklist),
+            'createdAt',created_at,'position',position) FROM daylight_tasks
+            WHERE deleted_at IS NULL AND (?1 IS NULL OR id=?1)
+            AND project_id IN (SELECT id FROM daylight_projects WHERE deleted_at IS NULL)
+            ORDER BY position,created_at DESC,id",
+            key,
+        ),
+    };
     let rows = tx.query(r#"SELECT row_to_json(t) FROM (
         SELECT id,project_id AS "projectId",title,description,status,priority,color,due_date AS "dueDate",
         tags::json,checklist::json,created_at AS "createdAt",position FROM daylight_tasks
@@ -139,7 +162,7 @@ async fn tasks(tx: &Transaction<'_>, key: Option<&str>) -> Result<Vec<Value>> {
         .collect()
 }
 
-async fn get_task(tx: &Transaction<'_>, key: &str) -> Result<Value> {
+async fn get_task(tx: &mut Write<'_>, key: &str) -> Result<Value> {
     tasks(tx, Some(key)).await?.pop().ok_or(MISSING)
 }
 
@@ -203,14 +226,14 @@ fn new_task(args: &Value) -> Result<Value> {
     )
 }
 
-async fn todo(tx: &Transaction<'_>, args: &Value) -> Result<Value> {
+async fn todo(tx: &mut Write<'_>, args: &Value) -> Result<Value> {
     let text = args["text"]
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .ok_or(INVALID)?;
     if args["action"] == "add" {
-        tx.execute("INSERT INTO daylight_projects(id,name,description,color) VALUES ($1,'收件箱','','lavender')
-            ON CONFLICT(id) DO NOTHING", &[&INBOX]).await?;
+        execute!(tx,"INSERT INTO daylight_projects(id,name,description,color) VALUES ($1,'收件箱','','lavender')
+            ON CONFLICT(id) DO NOTHING", &[&INBOX]);
         let task = new_task(
             &json!({"projectId":INBOX, "title":text.trim().chars().take(160).collect::<String>(), "description":text}),
         )?;
@@ -240,17 +263,11 @@ async fn todo(tx: &Transaction<'_>, args: &Value) -> Result<Value> {
     )))
 }
 
-pub(super) async fn run(tx: &Transaction<'_>, action: &str, args: &Value) -> Result<Value> {
+pub(super) async fn run(tx: &mut Write<'_>, action: &str, args: &Value) -> Result<Value> {
     match action {
         "execution_review" => pg_execution::review(tx, args).await,
         "check_daylight" => {
-            tx.query_opt(
-                "SELECT 1 FROM daylight_tasks t JOIN daylight_projects p ON p.id=t.project_id
-                WHERE t.id=$1 AND t.deleted_at IS NULL AND p.deleted_at IS NULL",
-                &[&id(&args["id"])?],
-            )
-            .await?
-            .ok_or(MISSING)?;
+            get_task(tx, id(&args["id"])?).await?;
             Ok(Value::Null)
         }
         "snapshot" => {
@@ -296,11 +313,11 @@ pub(super) async fn run(tx: &Transaction<'_>, action: &str, args: &Value) -> Res
                 _ => {
                     task["status"] = args["status"].clone();
                     if let Some(value) = args.get("position") {
-                        tx.execute(
+                        execute!(
+                            tx,
                             "UPDATE daylight_tasks SET position=$1 WHERE id=$2",
                             &[&position(value)?, &key],
-                        )
-                        .await?;
+                        );
                     }
                 }
             }
@@ -310,18 +327,22 @@ pub(super) async fn run(tx: &Transaction<'_>, action: &str, args: &Value) -> Res
             let key = id(&args["id"])?;
             let now = Utc::now().timestamp_millis();
             if action == "delete_project" {
-                tx.execute("UPDATE daylight_tasks SET deleted_at=$1 WHERE project_id=$2 AND deleted_at IS NULL", &[&now,&key]).await?;
-                tx.execute(
+                execute!(
+                    tx,
+                    "UPDATE daylight_tasks SET deleted_at=$1 WHERE project_id=$2 AND deleted_at IS NULL",
+                    &[&now, &key]
+                );
+                execute!(
+                    tx,
                     "UPDATE daylight_projects SET deleted_at=$1 WHERE id=$2 AND deleted_at IS NULL",
                     &[&now, &key],
-                )
-                .await?;
+                );
             } else {
-                tx.execute(
+                execute!(
+                    tx,
                     "UPDATE daylight_tasks SET deleted_at=$1 WHERE id=$2 AND deleted_at IS NULL",
                     &[&now, &key],
-                )
-                .await?;
+                );
             }
             Ok(json!({"deleted":true,"id":key}))
         }

@@ -2,7 +2,7 @@ use super::*;
 use chrono::{SecondsFormat, Utc};
 use tokio_postgres::Transaction;
 
-fn report_input(args: &Value) -> Result<(&str, Option<i64>)> {
+pub(super) fn report_input(args: &Value) -> Result<(&str, Option<i64>)> {
     let markdown = args["markdown"]
         .as_str()
         .filter(|s| s.encode_utf16().count() <= 16000 && !s.contains('\0'))
@@ -125,25 +125,39 @@ pub(super) async fn notes(tx: &Transaction<'_>, action: &str, args: &Value) -> R
     let row = tx.query_one(sql, &[]).await?;
     let mut memos: Value = row.try_get(0)?;
     let mut revision: i64 = row.try_get(1)?;
+    if let Some(export) = prepare_notes(&mut memos, revision, action, args)? {
+        return Ok(export);
+    }
+    if action == "edit_note" {
+        revision = tx.query_one("UPDATE personal_notes SET memos=$1,revision=revision+1 WHERE id=1 RETURNING revision",
+            &[&memos]).await?.try_get(0)?;
+    }
+    Ok(json!({"todos":[], "memos":memos, "revision":revision}))
+}
+
+pub(super) fn prepare_notes(
+    memos: &mut Value,
+    revision: i64,
+    action: &str,
+    args: &Value,
+) -> Result<Option<Value>> {
     let items = memos
         .as_array_mut()
         .filter(|m| m.iter().all(Value::is_string))
         .ok_or(DB_ERROR)?;
     if action == "export_notes" {
-        return Ok(Value::String(
+        return Ok(Some(Value::String(
             items
                 .iter()
                 .filter_map(Value::as_str)
                 .collect::<Vec<_>>()
                 .join("\n\n---\n\n"),
-        ));
+        )));
     }
     if action == "edit_note" {
         edit(items, revision, args)?;
-        revision = tx.query_one("UPDATE personal_notes SET memos=$1,revision=revision+1 WHERE id=1 RETURNING revision",
-            &[&memos]).await?.try_get(0)?;
     }
-    Ok(json!({"todos":[], "memos":memos, "revision":revision}))
+    Ok(None)
 }
 
 #[cfg(test)]

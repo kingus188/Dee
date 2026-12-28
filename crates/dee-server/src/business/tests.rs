@@ -101,6 +101,17 @@ async fn isolated_postgres() {
     let (_cluster, url) = Business::test_postgres();
     let db = Business::open(&url).await.unwrap();
     let other = Business::open(&url).await.unwrap();
+    exercise_business(db, other).await;
+}
+
+#[tokio::test]
+async fn isolated_sqlite() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Business::sqlite(dir.path().join("business.sqlite")).unwrap();
+    exercise_business(open(), open()).await;
+}
+
+async fn exercise_business(db: Business, other: Business) {
     let empty = json!({});
     let project = db
         .tool("create_project", &json!({"name":" 工作 "}))

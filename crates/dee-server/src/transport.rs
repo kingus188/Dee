@@ -520,7 +520,11 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     crate::notifications::init(&db)?;
     let models = Catalog::load(&db)?;
     let database = env_value("DATABASE_URL");
-    let business = if database.is_empty() {
+    let business = if database == "sqlite" {
+        let path = data.join("business.sqlite");
+        options.open(&path)?;
+        Some(Business::sqlite(path)?)
+    } else if database.is_empty() {
         None
     } else {
         Some(Business::open(&database).await?)
