@@ -141,7 +141,7 @@ test("空闲外部 Agent 与 Pi 一样只在滚动区保留消息，不增加占
   assert.deepEqual([...history.parentElement!.children].filter(element => !element.hasAttribute("hidden")), [history], "an empty flex item still consumes the scroll area's gap");
 });
 
-test("断线仅在 composer 显示警告图标，详情可访问且本机输入仍可用", async t => {
+test("断线时服务状态提供提示，输入框没有额外警告图标且仍可用", async t => {
   const state = snapshot();
   state.error = "服务器连接中断，正在自动重连；本机对话已保留。";
   const { dom, render } = await mount(t);
@@ -150,18 +150,17 @@ test("断线仅在 composer 显示警告图标，详情可访问且本机输入�
   const document = dom.window.document;
   const warning = document.querySelector<HTMLElement>(".composer-execution [role='alert']");
   assert.ok(warning);
-  assert.equal(warning.title, state.error);
-  assert.equal(warning.getAttribute("aria-label"), state.error);
-  assert.equal(warning.tabIndex, 0);
-  assert.ok(warning.querySelector("svg use"));
-  assert.equal(warning.textContent, "");
+  assert.ok(!warning.querySelector("svg"));
+  assert.equal(warning.tabIndex, -1);
+  assert.equal(warning.textContent, state.error);
+  assert.equal(document.querySelector<HTMLElement>(".service-menu summary")!.title, state.error);
   assert.equal(document.querySelector(".desktop-agent-error"), null);
   assert.equal(document.querySelector<HTMLTextAreaElement>("textarea")!.disabled, false);
   await render(null);
   state.serverConnected = true; state.collaboration = "ready"; delete state.error;
   await render(<DesktopAgent />);
   assert.equal(document.querySelector("[role='alert']"), null);
-  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!.value, "local");
+  assert.ok(document.querySelector('[aria-label="执行 Agent"]'));
   assert.equal(document.querySelectorAll("#mascot-card").length, 1);
 });
 
@@ -184,7 +183,7 @@ test("共用导航为 Pi 和外部 Agent 提供新对话，失败保留草稿且
     await act(async () => button.click());
     assert.equal(input.value, "未发送草稿");
     assert.match(document.querySelector("#message-history")!.textContent!, /旧对话/);
-    assert.match(document.querySelector('[role="alert"]')!.getAttribute("aria-label")!, /新建失败/);
+    assert.match(document.querySelector('[role="alert"]')!.textContent!, /新建失败/);
     fresh.mock.mockImplementation(async () => { state.messages = []; });
     await act(async () => { button.click(); button.click(); });
     assert.equal(fresh.mock.callCount(), 2);
@@ -210,9 +209,12 @@ test("本机助手使用原生平台避让标题栏，不显示目录选择", as
   assert.ok(!document.body.textContent!.includes("选择工作目录"));
   assert.ok(!document.body.textContent!.includes("服务器工作区"));
   const openServer = t.mock.method(native, "openServer", async () => {});
-  const server = document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!;
-  await act(async () => { server.value = "server"; server.dispatchEvent(new dom.window.Event("change", { bubbles: true })); });
-  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!.value, "server");
+  assert.ok(!document.querySelector('[aria-label="对话执行模式"]'));
+  await act(async () => {
+    dom.window.history.pushState(null, "", "#chat");
+    dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"));
+  });
+  assert.ok(!document.querySelector('[aria-label="执行 Agent"]'));
   assert.equal(dom.window.location.hash, "#chat");
   assert.equal(document.querySelectorAll("#mascot-card").length, 1);
   assert.equal(openServer.mock.callCount(), 0);
@@ -257,14 +259,14 @@ test("本机导航保留对话与草稿，服务器内容按路由打开，轮�
   assert.equal(dom.window.location.hash, "#chat/local");
   assert.equal(document.querySelector<HTMLTextAreaElement>("textarea"), input);
   assert.match(document.querySelector("#message-history")!.textContent!, /本机会话/);
-  assert.equal(document.querySelector<HTMLSelectElement>('[aria-label="对话执行模式"]')!.value, "local");
+  assert.ok(document.querySelector('[aria-label="执行 Agent"]'));
   assert.equal(document.querySelectorAll("#mascot-card").length, 1);
   assert.equal(send.mock.callCount(), 0); assert.equal(fresh.mock.callCount(), 0);
   await act(async () => document.querySelector<HTMLAnchorElement>('[aria-label="继续对话"]')!.click());
   assert.equal(dom.window.location.hash, "#chat/local");
   state.serverConnected = false; state.error = "服务器未连接";
   await render(null); await render(<DesktopAgent />);
-  assert.match(document.querySelector('.composer-execution [role="alert"]')!.getAttribute("aria-label")!, /服务器未连接/);
+  assert.match(document.querySelector('.composer-execution [role="alert"]')!.textContent!, /服务器未连接/);
   assert.equal(document.querySelector<HTMLTextAreaElement>("textarea")!.disabled, false);
 });
 
@@ -392,7 +394,7 @@ test("未配置 Pi 禁止发送，不再弹出或提供模型和密钥表单", a
   assert.equal(document.querySelector('[aria-label="本机模型设置"]'), null);
   assert.equal(document.querySelector('[name="apiKey"]'), null);
   assert.equal(document.querySelector(".desktop-agent-panel"), null);
-  assert.match(document.querySelector('.composer-execution [role="alert"]')!.getAttribute("aria-label")!, /在 Pi 中选择默认模型/);
+  assert.match(document.querySelector('.composer-execution [role="alert"]')!.textContent!, /在 Pi 中选择默认模型/);
   await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="执行 Agent"]')!.click());
   assert.ok(document.querySelector(".agent-picker-footer button"));
   const select = t.mock.method(native, "selectAgent", async () => {});
@@ -432,7 +434,7 @@ test("发送防重复，未确认重试使用同一 UUID，服务端任务逐项
   await act(async () => { sendButton.click(); sendButton.click(); });
   assert.equal(send.mock.callCount(), 1);
   await act(async () => reject(new Error("发送结果未确认")));
-  assert.match(document.querySelector('.composer-execution [role="alert"]')!.getAttribute("aria-label")!, /发送结果未确认/);
+  assert.match(document.querySelector('.composer-execution [role="alert"]')!.textContent!, /发送结果未确认/);
   assert.equal(textarea.value, "检查文件");
   await act(async () => sendButton.click());
   assert.equal(send.mock.callCount(), 2);
@@ -570,7 +572,7 @@ test("picker prevents duplicate switches and keeps the current selection after a
   assert.equal(picker.disabled, true);
   assert.ok([...document.querySelectorAll<HTMLButtonElement>(".agent-picker-option")].every(button => button.disabled));
   await act(async () => fail(new Error("切换失败")));
-  assert.match(document.querySelector('.composer-execution [role="alert"]')!.getAttribute("aria-label")!, /切换失败/);
+  assert.match(document.querySelector('.composer-execution [role="alert"]')!.textContent!, /切换失败/);
   assert.match(picker.textContent!, /Pi.*local-model/);
   assert.equal(picker.disabled, false);
   assert.equal(document.querySelector('[aria-label="选择 Pi"]')!.getAttribute("aria-pressed"), "true");

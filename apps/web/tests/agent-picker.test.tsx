@@ -32,7 +32,7 @@ for (const kind of ["pi", "omp"] as const) test(`${kind} lists models and saves 
   const view = await mount(t, <AgentPicker snapshot={snapshot} bridge={bridge} disabled={false} select={async () => true} settings={() => {}} saved={async () => {}} />);
   const doc = view.dom.window.document;
   await act(async () => doc.querySelector<HTMLButtonElement>('[aria-label="执行 Agent"]')!.click());
-  await act(async () => doc.querySelector<HTMLButtonElement>(`[aria-label="筛选 ${kind === "pi" ? "Pi" : "OMP"}"]`)!.click());
+  await act(async () => doc.querySelector<HTMLButtonElement>(`[aria-label="选择 ${kind === "pi" ? "Pi" : "OMP"}"]`)!.click());
   await act(async () => doc.querySelector<HTMLButtonElement>('[aria-label="选择模型 New model"]')!.click());
   assert.deepEqual(writes, [kind === "pi" ? { kind, piModel: { provider: "provider", modelId: "model" }, piEffort: null } : { kind, config: { executable: "omp", args: [], model: modelId, effort: undefined } }]);
   assert.ok(doc.querySelector('.agent-picker-reasoning'));
@@ -63,6 +63,9 @@ test("模型与强度立即保存，切换模型清除旧强度，失败保留�
   const doc = view.dom.window.document;
   await act(async () => doc.querySelector<HTMLButtonElement>('[aria-label="执行 Agent"]')!.click());
   assert.ok(doc.querySelector('[data-model-view="true"]'));
+  assert.equal(doc.querySelectorAll('[role="dialog"] nav button').length, 0);
+  assert.equal(doc.querySelectorAll('.agent-picker-options .agent-picker-mark').length, 0);
+  assert.equal(doc.querySelectorAll('.agent-picker-options button[aria-pressed="true"]').length, 1);
   assert.equal(doc.querySelectorAll('.agent-picker-reasoning button').length, 3);
   await act(async () => doc.querySelector<HTMLButtonElement>('[aria-label="选择模型 Astra"]')!.click());
   await view.render(<AgentPicker {...props()} />);
