@@ -154,7 +154,7 @@ fn time(v: &Value) -> i64 {
         .unwrap_or_else(|| number(&v["finishedAt"]))
 }
 
-pub(super) fn management(db: &Connection, cid: i64) -> Sql<Value> {
+pub(crate) fn management(db: &Connection, cid: i64) -> Sql<Value> {
     let mut out = json!({"reminders":[],"schedules":[],"background":[],"goals":[]});
     let executions = executions(db, cid, None)?;
     let mut runs = Vec::new();

@@ -12,6 +12,7 @@ mod worker;
 pub use goals::{goal_step, goal_tools};
 pub(crate) use investigate::confirmation;
 pub use model::{tool, tools};
+pub(crate) use views::management;
 pub use worker::{cancel_all, claim, execute, finish};
 
 pub fn goal_owner(db: &Connection, run: &str) -> Result<i64, String> {

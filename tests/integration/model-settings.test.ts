@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readConfig, startServer } from "../../apps/server/dist/index.js";
+import { launch, responseEvents } from "./helpers.js";
 import { post, readView } from "./helpers.js";
 
 test("客户端只能选择服务器模型，鉴权和同源保护生效，重启后原会话与分叉使用所选连接", { timeout: 30000 }, async () => {
@@ -17,22 +17,21 @@ test("客户端只能选择服务器模型，鉴权和同源保护生效，重�
     const model = JSON.parse(body).model as string;
     calls.push({ path: req.url!, key: req.headers.authorization, model });
     res.writeHead(200, { "content-type": "text/event-stream" });
-    const chunk = { id: "local-test", object: "chat.completion.chunk", created: 1, model, choices: [{ index: 0, delta: { role: "assistant", content: "已使用服务器连接" }, finish_reason: null }] };
-    res.end(`data: ${JSON.stringify(chunk)}\n\ndata: ${JSON.stringify({ ...chunk, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+    res.end(responseEvents({ text: "已使用服务器连接", tool: "", arguments: "" }));
   });
   provider.listen(0, "127.0.0.1"); await once(provider, "listening");
   const address = provider.address(); assert.ok(address && typeof address === "object");
   const endpoint = `http://127.0.0.1:${address.port}`;
   const catalog = join(directory, "server-models.json");
   await writeFile(catalog, JSON.stringify([
-    { id: "primary", name: "主模型", provider: "openai-completions", baseUrl: endpoint + "/old/v1", model: "model-a", apiKey: "old-test-key" },
-    { id: "backup", name: "备用模型", provider: "openai-completions", baseUrl: endpoint + "/new/v1", model: "model-b", apiKey: "new-test-key" },
+    { id: "primary", name: "主模型", provider: "codex", baseUrl: endpoint + "/old/v1", model: "model-a", apiKey: "old-test-key" },
+    { id: "backup", name: "备用模型", provider: "codex", baseUrl: endpoint + "/new/v1", model: "model-b", apiKey: "new-test-key" },
   ]));
-  const config = readConfig({ NODE_ENV: "test", PI_OFFLINE: "1", LLM_MODELS_FILE: catalog, DATA_DIR: directory, PORT: "0", NOTIFY_MODE: "off", DEMO_PASSWORD: "test-password" });
+  const config = { NODE_ENV: "test", PI_OFFLINE: "1", LLM_MODELS_FILE: catalog, DATA_DIR: directory, NOTIFY_MODE: "off", DEMO_PASSWORD: "test-password" };
   const headers = { authorization: "Basic " + Buffer.from("demo:test-password").toString("base64"), "content-type": "application/json" };
-  let service: Awaited<ReturnType<typeof startServer>> | undefined;
+  let service: Awaited<ReturnType<typeof launch>> | undefined;
   try {
-    service = await startServer(config, "127.0.0.1");
+    service = await launch(directory, config);
     const path = "/api/settings/model";
     assert.equal((await fetch(service.origin + path)).status, 401);
     assert.equal((await fetch(service.origin + path, { method: "POST", body: "{}" })).status, 401);
@@ -43,7 +42,7 @@ test("客户端只能选择服务器模型，鉴权和同源保护生效，重�
     const id = (await (await fetch(service.origin + "/api/conversations/direct", { method: "POST", headers })).json()).id;
     await fetch(service.origin + `/api/conversations/${id}/messages`, { method: "POST", headers, body: JSON.stringify({ text: "原连接的对话" }) });
     let completed = false;
-    for (let attempt = 0; attempt < 100; attempt++) {
+    for (let attempt = 0; attempt < 500; attempt++) {
       const exported = await fetch(service.origin + `/api/conversations/${id}/export.md`, { headers });
       if ((await exported.text()).includes("已使用服务器连接")) { completed = true; break; }
       await new Promise(resolve => setTimeout(resolve, 20));
@@ -52,7 +51,7 @@ test("客户端只能选择服务器模型，鉴权和同源保护生效，重�
     const body = JSON.stringify({ modelId: "backup" });
     assert.equal((await fetch(service.origin + path, { method: "POST", headers: { ...headers, origin: "https://another.example" }, body })).status, 403);
     for (const input of [
-      { provider: "openai-completions", baseUrl: endpoint + "/client/v1", model: "client-model", apiKey: "client-test-key" },
+      { provider: "codex", baseUrl: endpoint + "/client/v1", model: "client-model", apiKey: "client-test-key" },
       { modelId: "backup", apiKey: "client-test-key" }, { modelId: "missing" },
     ]) {
       assert.equal((await fetch(service.origin + path, { method: "POST", headers, body: JSON.stringify(input) })).status, 400);
@@ -67,7 +66,7 @@ test("客户端只能选择服务器模型，鉴权和同源保护生效，重�
     const unchanged = await (await fetch(service.origin + "/api/info", { headers })).json();
     assert.equal(unchanged.model, "model-a");
     await service.close(); service = undefined;
-    service = await startServer({ ...config, password: "" }, "127.0.0.1");
+    service = await launch(directory, { ...config, DEMO_PASSWORD: "" });
     const restarted = await (await get()).json();
     assert.equal(restarted.restartRequired, false); assert.equal(restarted.activeModel, "backup");
     assert.equal((await post(service.origin, "/api/conversations/direct")).id, id);
@@ -80,9 +79,9 @@ test("客户端只能选择服务器模型，鉴权和同源保护生效，重�
     await post(service.origin, `/api/conversations/${fork.id}/messages`, { text: "从旧记录继续" });
     await readView(service.origin, fork.id, view => view.entries.filter(entry => entry.kind === "assistant").length === 2 && !view.busy);
     assert.deepEqual(calls, [
-      { path: "/old/v1/chat/completions", key: "Bearer old-test-key", model: "model-a" },
-      { path: "/new/v1/chat/completions", key: "Bearer new-test-key", model: "model-b" },
-      { path: "/new/v1/chat/completions", key: "Bearer new-test-key", model: "model-b" },
+      { path: "/old/v1/responses", key: "Bearer old-test-key", model: "model-a" },
+      { path: "/new/v1/responses", key: "Bearer new-test-key", model: "model-b" },
+      { path: "/new/v1/responses", key: "Bearer new-test-key", model: "model-b" },
     ]);
   } finally {
     await service?.close();

@@ -29,12 +29,6 @@
       "path": "apps/web/tsconfig.test.json"
     },
     {
-      "path": "apps/server"
-    },
-    {
-      "path": "apps/server/tsconfig.test.json"
-    },
-    {
       "path": "tests"
     },
     {

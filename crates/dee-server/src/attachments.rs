@@ -16,6 +16,17 @@ const DOC_LIMIT: usize = 100_000;
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const TEXT: &str = "txt md markdown csv tsv json jsonl yaml yml xml html htm css js mjs cjs ts tsx jsx py go rs java kt swift c h cpp hpp cs rb php sh zsh bash sql toml ini conf log srt vtt";
 
+pub(crate) fn valid_image(mime: &str, bytes: &[u8]) -> bool {
+    let size = bytes.len();
+    match mime {
+        "image/png" => size > 8 && bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        "image/jpeg" => size > 3 && bytes.starts_with(&[255, 216, 255]),
+        "image/webp" => size > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP",
+        "image/gif" => size > 6 && (bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a")),
+        _ => false,
+    }
+}
+
 pub fn parse(body: &Value) -> Result<(Vec<Value>, Vec<Value>), String> {
     let mut summaries = Vec::new();
     let mut parts = Vec::new();
@@ -98,16 +109,13 @@ pub fn parse(body: &Value) -> Result<(Vec<Value>, Vec<Value>), String> {
             }
             Some(text)
         } else if mime.starts_with("image/") {
-            let valid = match mime.as_str() {
-                "image/png" => size > 8 && bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
-                "image/jpeg" => size > 3 && bytes.starts_with(&[255, 216, 255]),
-                "image/webp" => size > 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP",
-                "image/gif" => {
-                    size > 6 && (bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a"))
-                }
-                _ => return Err(format!("暂不支持附件「{name}」这种图片")),
-            };
-            if !valid {
+            if !matches!(
+                mime.as_str(),
+                "image/png" | "image/jpeg" | "image/webp" | "image/gif"
+            ) {
+                return Err(format!("暂不支持附件「{name}」这种图片"));
+            }
+            if !valid_image(&mime, &bytes) {
                 return Err(format!("附件「{name}」的内容和 {mime} 不符"));
             }
             None

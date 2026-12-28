@@ -24,31 +24,21 @@
 
 响应携带同一 `id`、HTTP 语义的 `status`，以及 `data` 或 `error`。订阅 `GET /api/conversations/:id/events` 后，同一连接推送 `event: "view"` 的完整会话快照。聊天、任务、记忆、技能和知识检索的 JSON 操作均使用这条连接。静态图片与 Markdown 下载继续使用 HTTP。
 
-服务端 `application/api.ts` 是 WebSocket 与原有 HTTP API 共用的用例入口；`application/view-stream.ts` 是 WebSocket 与兼容 SSE 共用的快照订阅实现。现有持久化格式和 Pi Durable 任务语义不变。
+`crates/dee-server/src/transport.rs` 处理 HTTP、WebSocket 和 SSE。两种请求共用 `chat.rs` 的 `App::request`，订阅通过 `event` 读取会话快照。
 
 ## 断线和限制
 
 连接超时 15 秒，请求超时 30 秒；自动重连间隔从 1 秒退避至最多 30 秒。重连后重新订阅当前会话并取得最新持久化快照，不自动重放写请求。发送结果未确认时保留草稿及附件，重试相同消息使用原 `requestId`，由现有提交逻辑去重。
 
-WebSocket 帧上限 14 MiB，兼容单次最多 10 MiB 附件的 Base64 消息。非聊天请求仍限制 100,000 字节。每条连接最多并行处理 16 个请求，有心跳、慢客户端保护和关闭时的订阅清理。
+普通 WebSocket 连接的消息上限为 14 MiB。聊天和 Daylight 保存请求限 14,000,000 字节，笔记限 2,000,000 字节，常规请求限 100,000 字节。每条 WebSocket 连接按顺序处理请求。
 
 反向代理需转发 `Upgrade`、`Connection`、`Host` 和 `Authorization`，示例见 [部署文档](DEPLOYMENT.md)。未配置 WebSocket 转发时，HTTP 健康接口可用也不能说明网页对话可用。
 
-## 本次文件清单
+## 相关代码
 
-React 页面与对话：新增 `apps/web/src/main.tsx`、`ui/App.tsx`、`ui/Welcome.tsx`、`ui/Icon.tsx`、`chat/ChatThread.tsx`、`chat/Composer.tsx`、`chat/turns.ts`、`chat/useConversation.ts` 和 `tasks/CardPanel.tsx`。调整 `chat/attachments.ts`、`chat/cards.ts`、`chat/live.ts`、`tasks/layout.ts`、`ui/elements.ts` 和 `ui/mascot.ts`，复用附件处理、卡片数据和助手状态。
-
-通信：新增 `apps/web/src/api/socket.ts`、`apps/server/src/http/socket.ts`、`apps/server/src/application/api.ts`、`apps/server/src/application/view-stream.ts`、`packages/contracts/src/socket.ts`。调整网页 `api/chat.ts`、`api/request.ts`、`api/server.ts`，服务端 `http/events.ts`、`http/router.ts`、`http/server.ts`、`http/static.ts`、`lifecycle.ts`，以及协议包 `src/index.ts`。
-
-桌面兼容：调整 `apps/desktop/src/main.ts`、`src/policy.ts`、`tests/policy.test.ts` 的 WebSocket 凭据和 CSP 范围；保留已有桌面图标工作。
-
-构建与资源：调整 `package.json`、`apps/server/package.json`、`apps/web/package.json`、`pnpm-lock.yaml`、`apps/web/tsconfig.json`、`apps/web/tsconfig.test.json`、`scripts/build.ts`、`scripts/check-boundaries.ts`、`apps/web/public/index.html`。新增 `apps/web/public/chat.css`，保留已有首页样式和图片。
-
-测试：调整 `apps/web/tests/build.test.ts`、`cards.test.ts`；将 `direct-chat.test.ts` 迁至 `direct-chat.test.tsx`，覆盖旧导航测试和卡片竞态测试；新增 `apps/web/tests/dom.ts`、`socket.test.ts` 及 `apps/server/tests/socket.test.ts`。
-
-删除被替代的实现：`apps/web/src/main.ts`、`state.ts`、`api/events.ts`、`conversations/controller.ts`、`chat/composer.ts`、`chat/messages.ts`、`chat/tool-cards.ts`、`tasks/center.ts`、`ui/render.ts`、`ui/status.ts`、`ui/workspace.ts`，以及已被 React 测试覆盖的 `apps/web/tests/workspace.test.ts`。原服务端 `http/routes/conversations.ts`、`personal.ts` 和 `tasks.ts` 的逻辑集中到共用 API 入口。
-
-文档：调整 `README.md`、`README.zh-CN.md`、`docs/ARCHITECTURE.md`、`docs/DEPLOYMENT.md`，新增本文件。未修改 `AGENTS.md`、`SPEC.md`、持久化定义及远程服务。
+- `apps/web/src/api/socket.ts` 和 `packages/contracts/src/socket.ts` 定义浏览器连接与消息格式。
+- `crates/dee-server/src/transport.rs` 和 `crates/dee-web` 分别提供服务端接口与可选网关。
+- `apps/web/tests/socket.test.ts`、`tests/integration/chat-http.test.ts` 和 `tests/integration/web-server.test.ts` 验证客户端、对话及代理协议。
 
 ## 对话样式调整（2026-10-13）
 

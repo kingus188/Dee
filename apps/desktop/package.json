@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc -b",
     "check": "tsc -b tsconfig.json tsconfig.test.json",
-    "test": "pnpm run check && node --test dist-tests/*.test.js",
+    "test": "cargo build --locked -p dee-server && pnpm run check && node --test dist-tests/*.test.js",
     "start": "cd ../.. && pnpm run desktop"
   },
   "dependencies": {

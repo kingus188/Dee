@@ -71,7 +71,11 @@ pub(super) fn record(db: &Connection, cid: &str, mid: &str, v: &Value) -> Read<(
     Ok(())
 }
 
-fn image(store: &Store<'_>, me: &str, key: &str) -> Read<(String, String, Vec<u8>, [i64; 4])> {
+fn image(
+    store: &Store<'_>,
+    me: Option<&str>,
+    key: &str,
+) -> Read<(String, String, Vec<u8>, [i64; 4])> {
     let db = store.lock()?;
     let old = legacy(store.legacy)?;
     for (conn, legacy) in [(Some(&*db), false), (old.as_ref(), true)] {
@@ -79,12 +83,36 @@ fn image(store: &Store<'_>, me: &str, key: &str) -> Read<(String, String, Vec<u8
         if !has_table(conn, "teams_archive_media")? {
             continue;
         }
-        if legacy && (!has_table(conn,"teams_archive_meta")? ||!conn.query_row("SELECT EXISTS(SELECT 1 FROM teams_archive_meta WHERE key='owner' AND value=?)",
-            [format!("{:x}",Sha256::digest(me))],|r|r.get::<_,bool>(0)).map_err(failure)?){continue}
-        let Some((cid,mid,name,mime,bytes))=conn.query_row("SELECT chat_id,message_id,name,mime,bytes FROM teams_archive_media WHERE id=? AND status='ready' AND kind='image' AND length(bytes) BETWEEN 1 AND 5242880",[key],
-            |r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,Vec<u8>>(4)?))).optional().map_err(failure)?else{continue};
-        if !teams::permitted(Some(&db),&cid,Some(&mid))? || !teams::permitted(old.as_ref(),&cid,Some(&mid))? ||
-            (legacy&&db.query_row("SELECT EXISTS(SELECT 1 FROM teams_archive_messages WHERE chat_id=? AND id=?)",[&cid,&mid],|r|r.get::<_,bool>(0)).map_err(failure)?){break}
+        if legacy {
+            let Some(me) = me else { continue };
+            if !has_table(conn, "teams_archive_meta")? || !conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM teams_archive_meta WHERE key='owner' AND value=?)",
+                [format!("{:x}", Sha256::digest(me))],
+                |row| row.get::<_, bool>(0),
+            ).map_err(failure)? {
+                continue;
+            }
+        }
+        let Some((cid, mid, name, mime, bytes)) = conn.query_row(
+            "SELECT chat_id,message_id,name,mime,bytes FROM teams_archive_media
+             WHERE id=? AND status='ready' AND kind='image' AND length(bytes) BETWEEN 1 AND 5242880",
+            [key],
+            |row| Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, String>(3)?,
+                row.get::<_, Vec<u8>>(4)?,
+            )),
+        ).optional().map_err(failure)? else {continue};
+        if !teams::permitted(Some(&db), &cid, Some(&mid))?
+            || !teams::permitted(old.as_ref(), &cid, Some(&mid))?
+            || (legacy && db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM teams_archive_messages WHERE chat_id=? AND id=?)",
+                [&cid,&mid], |row| row.get::<_,bool>(0),
+            ).map_err(failure)?) {
+            break;
+        }
         let raw = conn
             .query_row(
                 "SELECT value FROM teams_archive_messages WHERE chat_id=? AND id=?",
@@ -104,10 +132,32 @@ fn image(store: &Store<'_>, me: &str, key: &str) -> Read<(String, String, Vec<u8
     Err(error(404, "截图尚未保存或不可读取"))
 }
 
+pub(crate) fn screenshot(app: &App, key: &str) -> Read<(String, String, Vec<u8>)> {
+    let missing = || error(404, "截图尚未保存或不可读取");
+    if key.len() != 64
+        || !key
+            .bytes()
+            .all(|c| c.is_ascii_digit() || matches!(c, b'a'..=b'f'))
+    {
+        return Err(missing());
+    }
+    let ledger = super::ledger(app);
+    let store = Store {
+        local: &app.db,
+        legacy: &ledger,
+    };
+    // Only a live Graph identity can authorize reading a legacy account's archive.
+    let (name, mime, bytes, _) = image(&store, None, key)?;
+    if !crate::attachments::valid_image(&mime, &bytes) {
+        return Err(missing());
+    }
+    Ok((name, mime, bytes))
+}
+
 pub(in crate::channels) async fn read_image(store: &Store<'_>, me: &str, key: &str) -> Read<Value> {
-    let saved = image(store, me, key)?;
+    let saved = image(store, Some(me), key)?;
     let parts = teams_tools::parts("screenshot", &saved.1, &saved.2).await?;
-    if !parts.iter().any(|p| p["type"] == "image") || image(store, me, key)? != saved {
+    if !parts.iter().any(|p| p["type"] == "image") || image(store, Some(me), key)? != saved {
         return Err(changed());
     }
     Ok(json!({"data":{"id":key,"name":saved.0},"parts":parts}))

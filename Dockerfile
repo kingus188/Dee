@@ -6,7 +6,6 @@ COPY packages/contracts/package.json ./packages/contracts/
 COPY packages/runtime/package.json ./packages/runtime/
 COPY packages/features/package.json ./packages/features/
 COPY packages/channel-wechat/package.json ./packages/channel-wechat/
-COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
 COPY apps/desktop/package.json ./apps/desktop/
 RUN ELECTRON_SKIP_BINARY_DOWNLOAD=1 pnpm install --frozen-lockfile
@@ -38,7 +37,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && rm -rf /var/lib/apt/lists/* && mkdir -p /data && chown 1000:1000 /data
 WORKDIR /app
 COPY --from=build /tmp/codex /usr/local/bin/
-COPY --from=build /app/apps/server/node_modules/@openai/codex-sdk/LICENSE /usr/share/doc/codex/LICENSE
+COPY --from=build /app/node_modules/@openai/codex-sdk/LICENSE /usr/share/doc/codex/LICENSE
 COPY --from=native /app/target/release/dee-server /usr/local/bin/
 COPY --from=build /app/apps/web/dist ./apps/web/dist
 ENV NODE_ENV=production DATA_DIR=/data PORT=3000

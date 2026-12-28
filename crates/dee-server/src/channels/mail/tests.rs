@@ -373,3 +373,34 @@ fn status_contains_only_public_account_fields() {
     assert_eq!(status["clientId"], "client");
     assert!(!status.to_string().contains("private"));
 }
+
+#[test]
+fn saved_account_bootstraps_once_and_disconnect_requires_manual_login() {
+    let db = Connection::open_in_memory().unwrap();
+    let account = tempfile::NamedTempFile::new().unwrap();
+    let file = Some(account.path());
+    let mut state = State::load(&db).unwrap();
+    assert!(!should_run(&state, "", None, ms()).unwrap());
+    assert!(should_run(&state, "/api/mail/refresh", file, ms()).unwrap());
+    state.settings.enabled = true;
+    state.settings.auth_mode = "account".into();
+    state
+        .refreshed(
+            true,
+            &json!({"access_token":"test","refresh_token":"test","expires_in":3600}),
+        )
+        .unwrap();
+    state.persist(&db).unwrap();
+    let mut state = State::load(&db).unwrap();
+    assert!(should_run(&state, "", file, ms()).unwrap());
+    page(&mut state, &db, json!([mail("message", "normal")]));
+    assert_eq!(store::recent(&db).unwrap().len(), 1);
+    state.settings.enabled = false;
+    state.settings.auth_mode = "device".into();
+    state.reset(&db, false).unwrap();
+    let state = State::load(&db).unwrap();
+    assert!(store::recent(&db).unwrap().is_empty());
+    assert!(!should_run(&state, "", file, ms()).unwrap());
+    assert!(!should_run(&state, "/api/mail/refresh", file, ms()).unwrap());
+    assert!(should_run(&state, "/api/mail/login-account", file, ms()).unwrap());
+}

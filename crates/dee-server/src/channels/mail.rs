@@ -80,15 +80,10 @@ fn source() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
-async fn run(app: &App, path: &str, file: Option<&Path>) -> Read<()> {
-    let _guard = RUNNING
-        .try_lock()
-        .map_err(|_| error(409, "邮件操作正在进行，请稍后重试"))?;
-    let mut s = State::load(&app.locked())?;
+fn should_run(s: &State, path: &str, file: Option<&Path>, at: i64) -> Read<bool> {
     let manual = path == "/api/mail/login-account";
     let device = path == "/api/mail/login";
     let tick = path.is_empty();
-    let at = ms();
     let bootstrap = s.revision == 0 && file.is_some_and(Path::is_file);
     if manual {
         if s.login_after > at {
@@ -99,15 +94,15 @@ async fn run(app: &App, path: &str, file: Option<&Path>) -> Read<()> {
         }
     } else if !device {
         if !s.settings.enabled && !bootstrap {
-            return Ok(());
+            return Ok(false);
         }
         if let Some(login) = &s.login {
             if !tick || login.next_poll.min(login.expires_at) > at {
-                return Ok(());
+                return Ok(false);
             }
         } else {
             if tick && (s.next_sync > at || s.retry_until > at) {
-                return Ok(());
+                return Ok(false);
             }
             if s.retry_until > at {
                 return Err(error(429, "Outlook 正在等待重试，请稍后查询缓存"));
@@ -116,10 +111,24 @@ async fn run(app: &App, path: &str, file: Option<&Path>) -> Read<()> {
                 && s.tokens.is_none()
                 && (s.settings.auth_mode != "account" || s.account_login_blocked)
             {
-                return Ok(());
+                return Ok(false);
             }
         }
     }
+    Ok(true)
+}
+
+async fn run(app: &App, path: &str, file: Option<&Path>) -> Read<()> {
+    let _guard = RUNNING
+        .try_lock()
+        .map_err(|_| error(409, "邮件操作正在进行，请稍后重试"))?;
+    let mut s = State::load(&app.locked())?;
+    if !should_run(&s, path, file, ms())? {
+        return Ok(());
+    }
+    let manual = path == "/api/mail/login-account";
+    let device = path == "/api/mail/login";
+    let bootstrap = s.revision == 0 && file.is_some_and(Path::is_file);
     let client = Client::builder()
         .https_only(true)
         .redirect(Policy::none())

@@ -235,6 +235,29 @@ async fn http(State(app): State<Arc<App>>, req: Request) -> Response {
     }
     let data = match parts.method {
         Method::GET => {
+            if let Some(key) = path.strip_prefix("/api/teams/media/") {
+                return match crate::channels::triage::screenshot(&app, key) {
+                    Ok((name, mime, bytes)) => {
+                        let escaped: String =
+                            url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
+                        (
+                            [
+                                (header::CONTENT_TYPE, mime),
+                                (
+                                    header::CONTENT_DISPOSITION,
+                                    format!("inline; filename*=UTF-8''{escaped}"),
+                                ),
+                                (header::CACHE_CONTROL, "private, no-store".into()),
+                                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".into()),
+                                (header::CONTENT_SECURITY_POLICY, "default-src 'none'".into()),
+                            ],
+                            bytes,
+                        )
+                            .into_response()
+                    }
+                    Err(e) => response(e),
+                };
+            }
             if path.starts_with("/api/peers/tasks/")
                 && path.contains("/artifacts/")
                 && url::form_urlencoded::parse(parts.uri.query().unwrap_or_default().as_bytes())
@@ -543,6 +566,8 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         }
         auth.peer = Some(format!("Bearer {token}"));
     }
+    let self_chat =
+        crate::channels::self_chat::configured(&data, &models).map_err(|e| e.to_string())?;
     let app = Arc::new(App {
         db: Mutex::new(db),
         business,
@@ -569,6 +594,14 @@ pub async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             .layer(axum::extract::DefaultBodyLimit::max(100_000)),
         )
         .with_state(app.clone());
+    if let Some(worker) = self_chat {
+        let service = app.clone();
+        tokio::spawn(async move {
+            if let Some(model) = service.models.model() {
+                worker.run(model).await;
+            }
+        });
+    }
     tokio::spawn(crate::wechat::work(app.clone()));
     if app.auth.peers_enabled() {
         tokio::spawn(crate::peers::work(app.clone()));

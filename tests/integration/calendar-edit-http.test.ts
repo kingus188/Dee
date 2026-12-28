@@ -1,4 +1,4 @@
-import { freePort, post, launch, stop } from './helpers.js';
+import { post, launch, stop } from './helpers.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
@@ -9,7 +9,7 @@ test('日历计划编辑脱离事务草稿，支持修改、暂停和切回分�
   const dir = await mkdtemp(join(tmpdir(), 'pi-calendar-edit-'));
   let app: Awaited<ReturnType<typeof launch>> | undefined;
   try {
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const { id } = await post(app.origin, '/api/conversations');
     const prefix = '/api/conversations/' + id + '/schedules';
     const calendar = { kind: 'weekly', weekdays: [1, 2, 3, 4, 5], time: '08:00', timeZone: 'Asia/Shanghai' };

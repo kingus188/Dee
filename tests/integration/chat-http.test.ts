@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { freePort, post, launch, stop, readView } from "./helpers.js";
+import { post, launch, stop, readView } from "./helpers.js";
 
 
 test("聊天附件、SSE、重复提交、分叉、停止和导出保持兼容", { timeout: 40000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "pi-chat-"));
   let app: Awaited<ReturnType<typeof launch>> | undefined;
   try {
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const { id } = await post(app.origin, "/api/conversations");
     const prefix = `/api/conversations/${id}`;
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7l8AAAAASUVORK5CYII=", "base64");

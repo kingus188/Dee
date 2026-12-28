@@ -53,7 +53,7 @@ pub(super) fn resolve(
 
 pub(super) fn sdk_binary(manifest: &Path) -> Option<PathBuf> {
     let sdk = manifest
-        .join("../../apps/server/node_modules/@openai/codex-sdk")
+        .join("../../node_modules/@openai/codex-sdk")
         .canonicalize()
         .ok()?;
     let package = sdk.with_file_name("codex").canonicalize().ok()?;

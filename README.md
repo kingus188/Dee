@@ -83,7 +83,7 @@ Goals default to 12 rounds (configurable from 1 to 24), expire within 24 hours (
 
 ## Run locally
 
-The memory walkthrough uses local SQLite. Build with stable Rust, Node.js ≥ 22.19, pnpm 12.9.1 and Git. Chat requires a native Codex CLI and a Responses endpoint. Daylight, notes and daily reports use PostgreSQL.
+The memory walkthrough uses local SQLite. Build with stable Rust, Node.js ≥ 22.19, pnpm 12.9.1 and Git. Chat requires a native Codex CLI and a Responses endpoint. Daylight, notes and daily reports use PostgreSQL or local SQLite (`DATABASE_URL=sqlite`).
 
 ```bash
 git clone --branch dev https://github.com/kingus188/Dee.git
@@ -156,12 +156,12 @@ React and TypeScript use esbuild for the UI. Cargo builds the server and desktop
 | --- | --- |
 | `apps/web` | Xiao D's avatar, workspace, conversation interface and interactions |
 | `crates/dee-desktop` | Native WebView and local backend lifecycle |
-| `crates/dee-server` | API, Codex, storage, scheduling and channels |
+| `crates/dee-server` | Sole API server, Codex execution, storage, scheduling and channels |
 | `packages/contracts` | Shared frontend/backend protocol types |
 | `crates/dee-core` | Task states and transitions |
 | `crates/dee-web` | Assets and HTTP/WebSocket gateway |
 | `crates/dee-wechat` | Optional Rust iLink bridge, built as `wx-bot` |
-| `apps/server`, `apps/desktop` and legacy packages | TypeScript compatibility suite |
+| `apps/desktop` and legacy packages | TypeScript compatibility suite |
 | `tests/integration` | Cross-module API and recovery verification |
 
 ```bash
@@ -170,7 +170,7 @@ pnpm run build
 pnpm test
 ```
 
-Tests require a reachable PostgreSQL instance through `DATABASE_URL`; Docker Compose starts `pgvector/pgvector:pg16`. See [Configuration](docs/CONFIGURATION.md).
+Default integration tests launch the Rust binaries with isolated SQLite databases. PostgreSQL-specific tests require local `initdb` and `pg_ctl`. See [Configuration](docs/CONFIGURATION.md).
 
 `pnpm start` and `pnpm run dev` build first. `dev` restarts exited processes but does not watch source files; rebuild after editing. See [Architecture and development](docs/ARCHITECTURE.md) for workspace commands and dependency boundaries.
 

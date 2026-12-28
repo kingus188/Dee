@@ -3,14 +3,14 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { freePort, launch, post, readView, stop } from "./helpers.js";
+import { launch, post, readView, stop } from "./helpers.js";
 import type { Goal, Management } from "@assistant/contracts";
 
 test("personal goal HTTP admission, version conflicts, global visibility and cancellation survive restart", { timeout: 20000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "dee-goal-http-"));
   let app;
   try {
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const { id } = await post(app.origin, "/api/conversations");
     const body = { text: "整理项目资料", criteria: "给出来源和结论", requestId: "http-goal-1" };
     const { item }: { item: Goal } = await post(app.origin, `/api/conversations/${id}/goals`, body);
@@ -18,7 +18,7 @@ test("personal goal HTTP admission, version conflicts, global visibility and can
     assert.equal(duplicate.item.id, item.id);
     const management: Management = await (await fetch(app.origin + `/api/conversations/${id}/management`)).json();
     assert.equal(management.goals?.[0].id, item.id);
-    // The existing faux script never submits a goal checkpoint: this must block and become a visible passive report.
+    // The fixture model never submits a goal checkpoint: this must block and become a visible passive report.
     const report = await readView(app.origin, id, view => view.entries.some(entry => entry.text.includes("本轮没有提交有效检查点")));
     assert.ok(report.entries.some(entry => entry.kind === "assistant" && entry.text.includes("个人委托：整理项目资料")));
     assert.equal(report.entries.filter(entry => entry.kind === "user").length, 0, "状态报告不能伪装成用户输入");
@@ -26,7 +26,7 @@ test("personal goal HTTP admission, version conflicts, global visibility and can
     assert.equal(stale.status, 409);
     await post(app.origin, `/api/goals/${item.id}/cancel`, { revision: item.revision, requestId: "http-cancel" });
     await stop(app.child);
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const goals: { items: Goal[] } = await (await fetch(app.origin + "/api/goals")).json();
     assert.equal(goals.items.length, 1);
     assert.equal(goals.items[0].status, "cancelled");

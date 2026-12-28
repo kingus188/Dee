@@ -181,12 +181,34 @@ pub fn view(db: &Connection, id: i64) -> rusqlite::Result<Value> {
             }
         }
     }
-    Ok(
-        json!({"conversationId":id,"entries":visible,"busy":pending,"inbox":inbox,
-      "live":if pending {json!({"generation":{"text":""}})}else{json!({})},"channel":c["channel"],"readOnly":c["channel"]=="desktop",
-      "status":c["status"],"archivedAt":c["archivedAt"],"notes":notes(db,id)?,"usage":null,
-      "tasks":[],"reminders":reminders,"subagents":[],"parentId":null}),
-    )
+    let mut live = json!({});
+    if pending {
+        live["generation"] = json!({"text":""});
+        if let Some(raw) = db
+            .query_row(
+                "SELECT extra FROM entries e JOIN submissions s ON s.id=e.extra->>'turn'
+             WHERE e.conversation_id=? AND s.state='placed' ORDER BY e.id DESC LIMIT 1",
+                [id],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()?
+        {
+            let extra: Value =
+                serde_json::from_str(&raw).map_err(|_| rusqlite::Error::InvalidQuery)?;
+            if let Some(calls) = extra["toolCalls"].as_array() {
+                live["tools"] = calls.iter().map(|call| json!({
+                    "name":call["name"],"callId":call["id"],"args":call["args"],"status":"running"
+                })).collect();
+            }
+        }
+    }
+    let mut result = json!({"conversationId":id,"entries":visible,"busy":pending,"inbox":inbox,
+      "live":live,"channel":c["channel"],"status":c["status"],"archivedAt":c["archivedAt"],
+      "notes":notes(db,id)?,"usage":null,"tasks":[],"reminders":reminders,"subagents":[],"parentId":null});
+    if c["channel"] == "desktop" || !c["archivedAt"].is_null() {
+        result["readOnly"] = json!(true);
+    }
+    Ok(result)
 }
 pub fn image(db: &Connection, id: i64, entry: i64, index: usize) -> Option<Value> {
     conversation(db, id).ok()?;
@@ -301,16 +323,35 @@ pub fn dispatch(
             "/api/conversations" | "/api/conversations/direct" | "/api/conversations/direct/new"
         )
     {
-        if path.ends_with("/direct") && let Some(id)=db.query_row("SELECT id FROM conversations WHERE removed=0 AND archived_at IS NULL AND channel='web' AND fork_of IS NULL ORDER BY id DESC LIMIT 1",[],|r|r.get::<_,i64>(0)).optional()?{return Ok((200,json!({"id":id})))}
         let direct = path.contains("/direct");
-        db.execute(
-            "INSERT INTO conversations(title,created_at) VALUES(?,?)",
-            params![if direct { "小 D" } else { "新对话" }, now()],
-        )?;
-        return Ok((
-            if direct { 200 } else { 201 },
-            json!({"id":db.last_insert_rowid()}),
-        ));
+        let tx = db.unchecked_transaction()?;
+        let existing = if path.ends_with("/direct") {
+            tx.query_row(
+                "SELECT id FROM conversations WHERE removed=0 AND archived_at IS NULL
+                AND channel='web' AND fork_of IS NULL
+                ORDER BY id=coalesce((SELECT CAST(value AS INTEGER) FROM settings WHERE key='direct_chat'),0) DESC,id DESC LIMIT 1",
+                [], |r| r.get::<_, i64>(0),
+            ).optional()?
+        } else {
+            None
+        };
+        let id = if let Some(id) = existing {
+            id
+        } else {
+            tx.execute(
+                "INSERT INTO conversations(title,created_at) VALUES(?,?)",
+                params![if direct { "小 D" } else { "新对话" }, now()],
+            )?;
+            tx.last_insert_rowid()
+        };
+        if direct {
+            tx.execute(
+                "INSERT OR REPLACE INTO settings VALUES('direct_chat',?)",
+                [id],
+            )?;
+        }
+        tx.commit()?;
+        return Ok((if direct { 200 } else { 201 }, json!({"id":id})));
     }
     let endpoint = path
         .strip_prefix("/api/conversations/")
@@ -318,6 +359,14 @@ pub fn dispatch(
         .and_then(|(id, op)| Some((id.parse::<i64>().ok()?, op)));
     if let Some((id, op)) = endpoint {
         let Some(c) = conversation(db, id).optional()? else {
+            if !get && matches!(op, "archive" | "remove" | "restore") {
+                return Ok(error(400, "会话不在列表中"));
+            }
+            if get && op == "management" && db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM conversations WHERE id=? AND removed=1 AND channel='web')", [id], |r| r.get::<_,bool>(0)
+            )? {
+                return Ok((200, tasks::management(db, id)?));
+            }
             return Ok(error(404, "会话不存在"));
         };
         if !get
@@ -393,6 +442,9 @@ pub fn dispatch(
                 return Ok((200, conversation(db, id)?));
             }
             ("POST", "archive" | "remove" | "restore") => {
+                if op == "archive" && !c["archivedAt"].is_null() {
+                    return Ok((200, c));
+                }
                 if op != "restore" {
                     let tx = db.unchecked_transaction()?;
                     crate::peers::archive(&tx, id)?;
@@ -615,6 +667,7 @@ impl App {
                     json!({"turn":request,"toolCalls":[{"id":call,"name":name,"args":args}]}),
                 )
                 .map_err(|_| "工具请求保存失败")?;
+                self.notify();
                 output = personal::tool(&db, name, args, id)
                     .or_else(|| crate::history::tool(&db, name, args, id))
                     .or_else(|| crate::materials::tool(&db, name, args, id, request))

@@ -1,84 +1,16 @@
-import { readView } from "./helpers.js";
 import type { ConversationItem } from "@assistant/contracts";
-import type { AddressInfo } from "node:net";
-import type { ChildProcess } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "node:net";
-
-async function freePort() {
-  return new Promise<number>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const port = (server.address() as AddressInfo).port;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function post(origin: string, path: string, data: unknown = {}) {
-  const response = await fetch(origin + path, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data),
-  });
-  const raw = await response.text();
-  if (!raw) throw new Error("接口返回空响应：" + path + " HTTP " + response.status);
-  const body = JSON.parse(raw);
-  assert.equal(response.status < 400, true, JSON.stringify(body));
-  return body;
-}
-
-async function launch(dataDir: string, port: number) {
-  let logs = "";
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../../apps/server/dist/main.js", import.meta.url))], {
-    cwd: process.cwd(),
-    env: {
-      ...process.env,
-      LLM_API: "faux",
-      DATA_DIR: dataDir,
-      PORT: String(port),
-      NODE_ENV: "test",
-      DEMO_PASSWORD: "",
-      NOTIFY_MODE: "off",
-      OBSIDIAN_ROOT: "",
-      OBSIDIAN_ALLOW: "",
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  child.stdout.on("data", (chunk) => { logs += chunk.toString(); });
-  child.stderr.on("data", (chunk) => { logs += chunk.toString(); });
-  const origin = "http://127.0.0.1:" + port;
-  for (let i = 0; i < 100; i++) {
-    if (child.exitCode !== null) throw new Error("服务启动失败：" + logs);
-    try {
-      const ready = await fetch(origin + "/api/info");
-      if (ready.ok || ready.status === 401) return { child, origin, getLogs: () => logs };
-    } catch { /* 还在启动 */ }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  child.kill("SIGKILL");
-  throw new Error("服务启动超时：" + logs);
-}
-
-async function stop(child: ChildProcess) {
-  if (child.exitCode !== null) return;
-  await new Promise<void>((resolve) => {
-    child.once("exit", () => resolve());
-    child.kill("SIGTERM");
-    setTimeout(() => { child.kill("SIGKILL"); resolve(); }, 2000).unref();
-  });
-}
+import { launch, stop, post, readView } from "./helpers.js";
 
 test("会话可以归档、恢复，并从列表移除", { timeout: 30000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "pi-shelf-"));
   let app;
   try {
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const first = await post(app.origin, "/api/conversations");
     const second = await post(app.origin, "/api/conversations");
     const prefix = "/api/conversations/" + first.id;
@@ -108,7 +40,7 @@ test("会话可以归档、恢复，并从列表移除", { timeout: 30000 }, asy
     assert.ok(archivedView.archivedAt);
     const blocked = await fetch(app.origin + prefix + "/messages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "should not send" }) });
     assert.equal(blocked.status, 409);
-    await stop(app.child); app = await launch(dir, await freePort());
+    await stop(app.child); app = await launch(dir);
     assert.equal((await readView(app.origin, first.id)).status, "waiting");
     assert.equal((await readView(app.origin, first.id)).readOnly, true);
     const management = await (await fetch(app.origin + prefix + "/management")).json();

@@ -44,6 +44,8 @@ Rust 仅从进程环境或 `LLM_MODELS_FILE` 加载模型配置，不会从旧�
 | `OBSIDIAN_ALLOW` | 空 | 额外允许的相对路径，用英文逗号分隔。默认已包含 AI学习、X灵感、VPS小白教程 |
 | `PI_OFFLINE` | 空 | 设为 `1` 时强制关闭微信通道、Teams 发送和 Webhook 通知，不受数据库里保存的配置影响。**用真实数据目录的副本做测试或调试时必须开启**，否则副本会连到真实的微信和 Teams |
 | `INVESTIGATE_REPOS` | 空 | 源码仓库白名单，使用 `名称=绝对路径`，以英文逗号分隔。inspect 只读检查，develop 在隔离副本中编辑并生成本地分支。兼容 `#测试命令` 后缀，但只在受限副本和允许命令范围内运行 |
+| `TEAMS_SELF_CHAT_ENABLED` | 空 | 设为 `1` 启用 [Teams 自聊](../scripts/teams-self-chat-test.md)，需要 Teams 目录和 Codex 模型。离线模式强制关闭 |
+| `TEAMS_SELF_CHAT_USERNAME` | 空 | 自聊账号的用户名，须与 Graph 登录名中 `@` 前的部分匹配 |
 | `TEAMS_CONFIG_DIR` | 空 | 后端 Teams 配置目录，含 `teams-forward-config.json`；未指定时不启用 Teams 同步、发送与转发 |
 | `API_ORIGIN` | `http://127.0.0.1:3000` | 独立 Web 固定代理上游，不含路径或凭据 |
 | `WEB_HOST` / `WEB_PORT` | `127.0.0.1` / `8080` | 独立 Web 监听地址与端口；容器中监听 `0.0.0.0` |
@@ -56,17 +58,17 @@ Rust 仅从进程环境或 `LLM_MODELS_FILE` 加载模型配置，不会从旧�
 
 ### 业务数据库与旧数据迁移
 
-`DATABASE_URL` 用于 PostgreSQL 待办、备忘和日报，未配置时相关接口返回 503。Compose 使用 `pgvector/pgvector:pg16`。当前 Rust 客户端只支持可信网络内的非 TLS 数据库连接。
+待办、备忘和日报可使用 PostgreSQL 连接串，或设置 `DATABASE_URL=sqlite` 写入 `DATA_DIR/business.sqlite`。未配置时相关接口返回 503。Compose 使用 `pgvector/pgvector:pg16`。当前 Rust 客户端只支持可信网络内的非 TLS 数据库连接。
 
 Rust 不自动导入旧 SQLite 业务数据。已有 PostgreSQL 业务表按 `assistant` schema 复用。旧库会话和个人记录使用 `--import-legacy`，旧库业务记录使用 `--import-business`。先停写并备份，详见[迁移说明](RUST.md#旧版数据)。
 
-兼容测试使用 `NODE_ENV=test` 和专用 `DATABASE_URL`。Rust 的 PostgreSQL 集成测试使用独立的临时集群，需安装 PostgreSQL 命令行工具。
+默认集成测试使用 `NODE_ENV=test`、`DATABASE_URL=sqlite` 和临时数据目录。Rust 的 PostgreSQL 集成测试使用独立的临时集群，需安装 PostgreSQL 命令行工具。
 
 ### Codex 运行时
 
 服务端单模型配置省略 `LLM_API` 时使用 `codex`。上游须支持 `/responses` 流和严格 JSON Schema。旧目录中含其他协议时服务会拒绝启动，需另建 Codex 目录。
 
-部署镜像从锁定的 `@openai/codex-sdk` 依赖中提取原生 Codex CLI。Rust 直接调用 `codex exec --json`。TypeScript SDK 仅在兼容性测试路径运行。本地需要可执行的原生 `codex`，可用 `DEE_CODEX_BIN` 指定。
+部署镜像从锁定的 `@openai/codex-sdk` 依赖中提取原生 Codex CLI。Rust 直接调用 `codex exec --json`。本地需要可执行的原生 `codex`，可用 `DEE_CODEX_BIN` 指定。
 
 服务用隔离临时目录启动只读 Codex 线程，不复用桌面登录态。Rust 生成本轮工具清单，验证返回的工具请求并回传结果。每轮最多发起 16 次生成。被强制终止时可能残留临时文件。
 

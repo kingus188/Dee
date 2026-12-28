@@ -15,6 +15,7 @@ mod access;
 mod delivery;
 pub(crate) mod mail;
 mod reply;
+pub(crate) mod self_chat;
 mod teams;
 pub(crate) mod teams_actions;
 pub(crate) mod teams_tools;

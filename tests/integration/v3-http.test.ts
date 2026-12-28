@@ -1,4 +1,4 @@
-import { freePort, post, launch, stop } from "./helpers.js";
+import { post, launch, stop } from "./helpers.js";
 import type { Management } from "@assistant/contracts";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ test("创建、管理、持久化和导出接口（无需 API Key）", { timeout
   const dir = await mkdtemp(join(tmpdir(), "pi-v3-"));
   let app;
   try {
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const { id } = await post(app.origin, "/api/conversations");
     const prefix = "/api/conversations/" + id;
     const created = await post(app.origin, prefix + "/schedules", {
@@ -39,9 +39,9 @@ test("创建、管理、持久化和导出接口（无需 API Key）", { timeout
     assert.equal(afterStop.background.find((x) => x.id === bg.item.id)!.status, "cancelled");
     const exported = await fetch(app.origin + prefix + "/export.md");
     assert.equal(exported.status, 200);
-    assert.match(await exported.text(), /Pi Durable 会话/);
+    assert.match(await exported.text(), /Dee 会话/);
     await stop(app.child);
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const afterRestart: Management = await (await fetch(app.origin + prefix + "/management")).json();
     assert.equal(afterRestart.schedules[0].id, created.item.id);
   } catch (error) {
@@ -57,7 +57,7 @@ test("计划触发与后台子 Agent 在进程重启后继续完成", { timeout:
   const dir = await mkdtemp(join(tmpdir(), "pi-v3-recovery-"));
   let app;
   try {
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const { id } = await post(app.origin, "/api/conversations");
     const prefix = "/api/conversations/" + id;
     const scheduled = await post(app.origin, prefix + "/schedules", {
@@ -68,7 +68,7 @@ test("计划触发与后台子 Agent 在进程重启后继续完成", { timeout:
     });
     await new Promise((resolve) => setTimeout(resolve, 700));
     await stop(app.child);
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     let latest: Management | undefined;
     for (let i = 0; i < 145; i++) {
       latest = await (await fetch(app.origin + prefix + "/management")).json();
@@ -99,7 +99,7 @@ test("恶意请求体与保留的幂等键返回 400，服务仍可运行", { ti
   const dir = await mkdtemp(join(tmpdir(), "pi-v3-validation-"));
   let app;
   try {
-    app = await launch(dir, await freePort());
+    app = await launch(dir);
     const { id } = await post(app.origin, "/api/conversations");
     const prefix = "/api/conversations/" + id;
     for (const malformed of ["null", "[]", '"hello"', "not-json"]) {
@@ -130,7 +130,7 @@ test("生产鉴权与危险调试入口保护", { timeout: 20000 }, async () => 
   const dir = await mkdtemp(join(tmpdir(), "pi-v3-auth-"));
   let app;
   try {
-    app = await launch(dir, await freePort(), { NODE_ENV: "production", DEMO_PASSWORD: "test-secret", LLM_API: "openai-completions", LLM_BASE_URL: "http://127.0.0.1:1/v1", LLM_MODEL: "test-unused", ENABLE_CRASH_DEMO: "1" });
+    app = await launch(dir, { NODE_ENV: "production", DEMO_PASSWORD: "test-secret", ENABLE_CRASH_DEMO: "1" });
     const basic = "Basic " + Buffer.from("demo:test-secret").toString("base64");
     let res = await fetch(app.origin + "/api/info");
     assert.equal(res.status, 401);

@@ -1,6 +1,6 @@
 # Rust 运行与迁移
 
-默认运行入口使用 Rust，包括 API、任务执行、Web 网关、macOS 桌面壳和可选微信桥。网页与桌面共用 `apps/web` 的 React 界面。旧 TypeScript 服务、Electron 及 Pi Durable 源码保留供回归测试和数据核对。Node.js 仍用于构建界面和运行兼容测试。
+默认运行入口使用 Rust，包括 API、任务执行、Web 网关、macOS 桌面壳和可选微信桥。网页与桌面共用 `apps/web` 的 React 界面。API 服务端源码统一在 `crates/dee-server`。Electron 和 Pi Durable 相关代码用于兼容性测试。Node.js 仍用于构建界面和运行兼容测试。
 
 ## 本机启动
 
@@ -15,8 +15,8 @@ target/debug/dee-server
 默认访问 http://127.0.0.1:3000 。只需部署编译好的服务和 `apps/web/dist`。从其他目录运行时通过 `DEE_WEB_DIST` 指向界面资源。可另起 `target/debug/dee-web`，默认监听 127.0.0.1:8080，使用 `API_ORIGIN` 选择后台。
 
 - 服务读取进程环境。设置 `LLM_BASE_URL`、`LLM_MODEL`、`LLM_API_KEY` 或单独设置 `LLM_MODELS_FILE`。使用能处理 Responses 流和严格结构化输出的服务。只接受 `codex`，目录切换重启后生效。不复用个人 Codex 登录态。
-- Rust 直接执行 `codex exec --json`。桌面安装包和服务器镜像使用 [OpenAI Codex SDK](https://developers.openai.com/codex/sdk/) 依赖中的原生程序。源码运行时使用 `DEE_CODEX_BIN` 指定原生程序，或从 PATH 查找。TypeScript SDK 适配器留在兼容测试路径。每次生成使用隔离临时目录，关闭原生 Shell，Dee 根据本轮允许的工具列表处理请求。
-- 未配置模型可以查阅会话。未配置 `DATABASE_URL` 时，Daylight、备忘和日报不可用。数据库使用 PostgreSQL 的 `assistant` schema。目前只支持可信网络中的非 TLS PostgreSQL 连接。
+- Rust 直接执行 `codex exec --json`。桌面安装包和服务器镜像使用 [OpenAI Codex SDK](https://developers.openai.com/codex/sdk/) 依赖中的原生程序。源码运行时使用 `DEE_CODEX_BIN` 指定原生程序，或从 PATH 查找。普通聊天使用隔离临时目录，Dee 根据本轮允许的工具列表处理请求。
+- 未配置模型可以查阅会话。未配置 `DATABASE_URL` 时，Daylight、备忘和日报不可用。`DATABASE_URL=sqlite` 使用 `DATA_DIR/business.sqlite`。PostgreSQL 模式使用 `assistant` schema，目前支持可信网络中的非 TLS 连接。
 - 默认开发模式无口令时只监听回环地址。生产环境设置 `NODE_ENV=production` 并配置服务口令。显式免登录会放开监听地址，只适合受控网络。对外入口使用 HTTPS。
 - PDF 提取需要 `pdftotext`，DOCX 提取需要 `unzip` 和 `xsltproc`。
 
@@ -81,4 +81,4 @@ macOS 本机模式通过 Codex app-server、Claude Code、OMP、Pi 或通用 ACP
 
 ### 复核方式
 
-`npm run check` 检查 Rust、TypeScript 与依赖边界。`npm test` 运行默认 Rust 测试和旧兼容套件，后者需要专用 PostgreSQL 测试库。`cargo test --workspace --locked -- --include-ignored` 还会启动隔离 PostgreSQL 和原生 Codex CLI，需提供 PostgreSQL 命令行工具和原生 Codex。模型回环测试只使用本机模拟的 Responses 服务。
+`npm run check` 检查 Rust、TypeScript 与依赖边界。`npm test` 运行默认 Rust 测试和兼容测试。集成用例直接启动 Rust 二进制，业务数据使用临时 SQLite。`cargo test --workspace --locked -- --include-ignored` 还会启动隔离 PostgreSQL 和原生 Codex CLI，需提供 PostgreSQL 命令行工具和原生 Codex。模型回环测试只使用本机模拟的 Responses 服务。

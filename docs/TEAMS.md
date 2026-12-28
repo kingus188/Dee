@@ -56,14 +56,12 @@
 
 ## 实现位置
 
-- `packages/features/src/teams/history.ts`：新增 `teams_chats`、`teams_channels`、`teams_history`、`teams_files`、`teams_file`。
-- `packages/features/src/teams/index.ts`：注册在线工具，说明缓存查询的边界。
-- `apps/server/src/teams-reader.ts`：聊天、频道、历史分页与文件搜索。
-- `apps/server/src/teams-graph.ts`：Graph 请求与同资源分页地址校验。
-- `apps/server/src/teams-files.ts`：文件元数据、受限下载与已有附件解析。
-- `apps/server/src/teams-auth.ts`：文件及频道只读授权范围。
-- `apps/server/src/teams-reply-port.ts`、`apps/server/src/integrations.ts`、`apps/server/src/application/index.ts`：接入现有账号、离线控制与关闭清理。
-- `apps/server/tests/teams-reader.test.ts`、`apps/server/tests/integrations.test.ts`、`packages/features/tests/teams-inbox.test.ts`：在线历史、文件、权限、分页、离线和生命周期验证。
+Rust 服务的 Teams 代码位于 `crates/dee-server/src/channels`。
+
+- `channels.rs`（上一级目录）管理委托登录和 Graph 请求，`teams.rs` 校验分页地址和来源权限。
+- `teams_tools.rs` 处理会话、频道、文件查询和受限下载，`triage/media.rs` 读取归档截图。
+- `teams_actions.rs` 和 `delivery` 处理回复操作及回执。
+- `self_chat.rs` 负责可选的自聊服务、测试和恢复命令。参见[自聊操作说明](../scripts/teams-self-chat-test.md)。
 
 ## 本次本地验证（2026-11-05）
 

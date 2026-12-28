@@ -22,7 +22,7 @@ impl Message {
     }
 }
 
-// Match teams-message-text.ts, including its UTF-16 limit and media placeholders.
+// Preserve the UTF-16 limit and media placeholders used by existing delivery receipts.
 pub(in crate::channels) fn legacy_text(data: &Value) -> Read<String> {
     static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new("<[^>]*>").unwrap());
     static IMG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i-u)<img\b").unwrap());

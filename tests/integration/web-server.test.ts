@@ -8,11 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { once } from "node:events";
 
-interface WebInstance { origin: string; server: Server; close(): Promise<void> }
-interface WebOptions { host?: string; port?: number; apiOrigin?: string; distDir?: string }
-const moduleUrl = new URL("../../.build/scripts/web-server.js", import.meta.url).href;
-// This intentionally exercises the separately compiled CLI module loading boundary, outside the tests rootDir.
-const { startWebServer } = await import(moduleUrl) as { startWebServer(options: WebOptions): Promise<WebInstance> };
+import { native } from "./native.js";
 
 async function listen(server: Server) {
   await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -47,11 +43,9 @@ async function fixture(t: TestContext, backend?: Server, host = "127.0.0.1") {
     for (const socket of apiSockets) socket.destroy();
     if (api.listening) await new Promise<void>((resolve, reject) => api.close(error => error ? reject(error) : resolve()));
   });
-  const web = await startWebServer({ port: 0, host, distDir: dist, apiOrigin });
+  const web = await native("dee-web", { WEB_PORT: "0", WEB_HOST: host, DEE_WEB_DIST: dist, API_ORIGIN: apiOrigin });
   t.after(() => web.close());
-  const address = web.server.address() as AddressInfo;
-  const origin = `http://127.0.0.1:${address.port}`;
-  return { web, origin, apiOrigin, api };
+  return { web, origin: web.origin, apiOrigin, api };
 }
 
 async function http(origin: string, path: string, options: { method?: string; headers?: Record<string, string>; chunks?: Array<string | Buffer> } = {}) {

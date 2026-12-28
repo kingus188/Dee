@@ -32,7 +32,7 @@ set -- node_modules/.pnpm/@openai+codex@*-darwin-"$arch"/node_modules/@openai/co
 test "$#" = 1 && test -x "$1" || { echo "Expected one native Codex SDK binary for $arch" >&2; exit 1; }
 install -m 755 "$1" "$contents/MacOS/codex"
 codesign --verify "$contents/MacOS/codex"
-install -m 644 apps/server/node_modules/@openai/codex-sdk/LICENSE "$contents/Resources/Codex-LICENSE"
+install -m 644 node_modules/@openai/codex-sdk/LICENSE "$contents/Resources/Codex-LICENSE"
 install -m 644 apps/desktop/assets/icon.icns "$contents/Resources/"
 rsync -r --exclude='.*' --exclude='*.map' --exclude='*.ts' --exclude='*.tsbuildinfo' \
     apps/web/dist/ "$contents/Resources/web/"

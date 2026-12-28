@@ -11,6 +11,7 @@ mod cache;
 mod classify;
 pub(crate) mod digest;
 pub(super) mod media;
+pub(crate) use media::screenshot;
 mod settings;
 mod sync;
 #[cfg(test)]

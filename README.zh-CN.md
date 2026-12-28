@@ -91,7 +91,7 @@ Daylight 提供项目、四列看板、列表、日历、优先级、截止日�
 
 ## 本机运行
 
-长期记忆体验只需本机 SQLite，服务会自动建库。需要当前稳定版 Rust、Node.js ≥ 22.19、pnpm 12.9.1 和 Git。聊天需要原生 Codex CLI 和支持 Responses 的模型。待办、备忘和日报需要 PostgreSQL。
+长期记忆体验只需本机 SQLite，服务会自动建库。需要当前稳定版 Rust、Node.js ≥ 22.19、pnpm 12.9.1 和 Git。聊天需要原生 Codex CLI 和支持 Responses 的模型。待办、备忘和日报可用 PostgreSQL 或本机 SQLite（`DATABASE_URL=sqlite`）。
 
 ```bash
 git clone --branch dev https://github.com/kingus188/Dee.git
@@ -165,12 +165,12 @@ React 界面沿用 TypeScript 和 esbuild。默认服务和桌面壳使用 Cargo
 | --- | --- |
 | `apps/web` | 小 D 的数字形象、对话和交互界面 |
 | `crates/dee-desktop` | Wry 系统 WebView 和本机服务生命周期 |
-| `crates/dee-server` | API、Codex、任务调度、数据与通道 |
+| `crates/dee-server` | 唯一的 API 服务，负责 Codex 执行、任务调度、数据与通道 |
 | `packages/contracts` | 前后端共同使用的协议类型 |
 | `crates/dee-core` | Rust 任务状态与转换 |
 | `crates/dee-web` | 静态资源、HTTP 与 WebSocket 网关 |
 | `crates/dee-wechat` | 可选的微信 iLink 桥，沿用 `wx-bot` 服务名 |
-| `apps/server`、`apps/desktop` 和旧 `packages` | 原 TypeScript 实现，保留兼容性测试 |
+| `apps/desktop` 和旧 `packages` | 原 TypeScript 实现，保留兼容性测试 |
 | `tests/integration` | 跨模块接口与恢复行为验证 |
 
 ```bash
@@ -179,7 +179,7 @@ pnpm run build
 pnpm test
 ```
 
-测试需要可用的 PostgreSQL（设置 `DATABASE_URL`）；Docker Compose 会启动 `pgvector/pgvector:pg16` 服务。数据库配置见 [配置说明](docs/CONFIGURATION.md)。
+默认集成测试启动 Rust 服务，使用独立的临时 SQLite 数据库。PostgreSQL 专项测试需要本机提供 `initdb` 和 `pg_ctl`。数据库配置见 [配置说明](docs/CONFIGURATION.md)。
 
 `pnpm start` 和 `pnpm run dev` 都会先构建。`dev` 会在进程退出后重启，但不监听源码变化；修改源码后需重新构建。单包开发与依赖边界见 [架构与开发约定](docs/ARCHITECTURE.md)。
 

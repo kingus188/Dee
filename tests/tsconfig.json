@@ -28,9 +28,6 @@
     },
     {
       "path": "../packages/channel-wechat"
-    },
-    {
-      "path": "../apps/server"
     }
   ]
 }

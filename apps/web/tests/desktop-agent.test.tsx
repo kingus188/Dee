@@ -344,6 +344,8 @@ test("本机侧栏与服务模式共用来源、搜索和分组布局，来源�
   assert.match(document.querySelector("#message-history")!.textContent!, /本机待处理事项/);
   assert.equal(source.value, "assistant");
   assert.equal(document.querySelector(".chat-column"), chat);
+  // Finish the source switch's scheduled focus before testing the next shortcut.
+  await act(async () => new Promise<void>(resolve => dom.window.requestAnimationFrame(() => resolve())));
   document.querySelector<HTMLTextAreaElement>("textarea")!.focus();
   await act(async () => document.dispatchEvent(new dom.window.KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true })));
   const search = panel.querySelector<HTMLInputElement>(".history-search input")!;

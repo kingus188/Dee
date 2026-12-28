@@ -67,7 +67,7 @@ for (const workspace of workspacePaths()) {
       if (ts.isExportDeclaration(node) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) check(node.moduleSpecifier.text, node.isTypeOnly);
       if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword && node.arguments[0] && ts.isStringLiteral(node.arguments[0])) check(node.arguments[0].text, false);
       if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument) && ts.isStringLiteral(node.argument.literal)) check(node.argument.literal.text, true);
-      if (ts.isPropertyAccessExpression(node) && node.getText(parsed) === "process.env" && !["apps/server/src/main.ts", "apps/server/src/config.ts", "apps/desktop/src/main.ts"].includes(relative(root, file))) fail("环境变量只能由应用入口读取");
+      if (ts.isPropertyAccessExpression(node) && node.getText(parsed) === "process.env" && !["apps/desktop/src/main.ts"].includes(relative(root, file))) fail("环境变量只能由应用入口读取");
       ts.forEachChild(node, visit);
     }
     visit(parsed);

@@ -246,7 +246,14 @@ export async function openDesktopAgent(options: {
         if (await jobServer(job.id) !== currentServer) throw new Error("委派任务属于另一台服务器，不能跨服务器传送结果");
         let localJob = await peers.get(job.id);
         if (job.cancellation && localJob && !["done", "failed"].includes(localJob.status)) localJob = await peers.requestCancel(job.id);
-        if (localJob && ["done", "failed"].includes(localJob.status)) await options.request(`/api/peers/tasks/${job.id}/complete`, { deviceId: nodeId, status: localJob.status, result: localJob.result ?? "", ...(localJob.cancellation?.confirmedAt ? { cancellationConfirmed: true } : {}) }, currentServer);
+        if (localJob && ["done", "failed"].includes(localJob.status) && !["done", "failed"].includes(job.status)) {
+          // A cancellation can arrive after local work ends but before its result is accepted.
+          // As in the native client, withhold that result and acknowledge only a stopped job.
+          const completion = job.cancellation
+            ? { status: "failed", result: "已取消", cancellationConfirmed: true }
+            : { status: localJob.status, result: localJob.result ?? "" };
+          await options.request(`/api/peers/tasks/${job.id}/complete`, { deviceId: nodeId, ...completion }, currentServer);
+        }
       }
     }
     const approvals = (await runtime!.harness.snapshot(Approvals, ctx))?.ids ?? [];

@@ -6,10 +6,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
-import { readConfig, startServer } from "../../apps/server/dist/index.js";
+import { launch, responseEvents } from "./helpers.js";
 import { post, readView } from "./helpers.js";
 
-test("Codex SDK uses the configured Responses endpoint and returns Dee tool results to the next turn", { timeout: 45000 }, async t => {
+test("Native Codex uses the configured Responses endpoint and returns Dee tool results to the next turn", { timeout: 45000 }, async t => {
   const directory = await mkdtemp(join(tmpdir(), "dee-sdk-test-"));
   const key = randomUUID(), date = "2026-11-02";
   const requests: string[] = [];
@@ -33,16 +33,8 @@ test("Codex SDK uses the configured Responses endpoint and returns Dee tool resu
         { text: "", tool: "undeclared_tool", arguments: "{}" },
       ][requests.length - 1];
       assert.ok(answer);
-      const item = { type: "message", id: "msg_1", role: "assistant", phase: "final_answer",
-        content: [{ type: "output_text", text: JSON.stringify(answer) }] };
       res.writeHead(200, { "content-type": "text/event-stream" });
-      for (const event of [
-        { type: "response.created", response: { id: "resp_1" } },
-        { type: "response.output_item.done", item },
-        { type: "response.completed", response: { id: "resp_1", status: "completed",
-          usage: { input_tokens: 5, output_tokens: 3, total_tokens: 8 } } },
-      ]) res.write("data: " + JSON.stringify(event) + "\n\n");
-      res.end();
+      res.end(responseEvents(answer));
     } catch (error) {
       failure = error;
       res.writeHead(400).end();
@@ -56,9 +48,9 @@ test("Codex SDK uses the configured Responses endpoint and returns Dee tool resu
     upstream.close();
     await rm(directory, { recursive: true, force: true });
   });
-  const config = readConfig({ NODE_ENV: "test", PI_OFFLINE: "1", DATA_DIR: directory, PORT: "0",
-    LLM_BASE_URL: `http://127.0.0.1:${address.port}/v1`, LLM_MODEL: "gpt-5.4", LLM_API_KEY: key });
-  let service = await startServer(config, "127.0.0.1");
+  const config = { NODE_ENV: "test", PI_OFFLINE: "1", DATA_DIR: directory, PORT: "0",
+    LLM_BASE_URL: `http://127.0.0.1:${address.port}/v1`, LLM_MODEL: "gpt-5.4", LLM_API_KEY: key };
+  let service = await launch(directory, config);
   try {
     const { id } = await post(service.origin, "/api/conversations/direct");
     await post(service.origin, `/api/conversations/${id}/messages`, { text: "读取 " + date + " 的日报" });
@@ -73,7 +65,7 @@ test("Codex SDK uses the configured Responses endpoint and returns Dee tool resu
     assert.deepEqual(result.content, ["null"]);
     assert.ok(view.entries.some(entry => entry.kind === "assistant" && entry.text.includes("尚无日报记录")));
     await service.close();
-    service = await startServer(config, "127.0.0.1");
+    service = await launch(directory, config);
     await post(service.origin, `/api/conversations/${id}/messages`, { text: "继续核对" });
     const failed = await readView(service.origin, id, state => !state.busy && state.entries.some(entry => entry.text.includes("继续核对")));
     if (failure) throw failure;
