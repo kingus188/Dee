@@ -154,7 +154,7 @@ async fn next(app: &App) -> Result<()> {
     app.peer_changed.send_modify(|n| *n = n.wrapping_add(1));
     let answer = {
         // A paired device never inherits host tools, memory, or a user's execution permissions.
-        let run = crate::codex::generate(
+        let run = crate::runtime::codex::generate(
             &model.model,
             &model.base_url,
             &model.api_key,

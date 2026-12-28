@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { act, useState } from "react";
 import type { ConversationView } from "@assistant/contracts";
-import { WorkspaceNavigation } from "../dist/ui/WorkspaceNavigation.js";
-import type { WorkspaceRoute } from "../dist/ui/navigation.js";
+import { WorkspaceNavigation } from "../dist/app/WorkspaceNavigation.js";
+import type { WorkspaceRoute } from "../dist/app/navigation.js";
 import { Composer } from "../dist/chat/Composer.js";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 

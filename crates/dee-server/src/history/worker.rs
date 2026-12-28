@@ -1,5 +1,5 @@
 use super::*;
-use crate::chat::App;
+use crate::state::App;
 use chrono::Utc;
 use episodes::iso;
 use rusqlite::Result as Sql;
@@ -55,7 +55,7 @@ async fn pass(app: &App, after: &mut i64, model: &crate::config::Model) -> Sql<(
         }
         attempts += 1;
         // A fresh ephemeral Codex process, with no conversation history or Dee tools.
-        let reply = crate::codex::generate(
+        let reply = crate::runtime::codex::generate(
             &model.model,
             &model.base_url,
             &model.api_key,
@@ -340,7 +340,7 @@ mod tests {
     use super::*;
 
     fn setup(db: &Connection, now: i64) {
-        crate::chat::init_schema(db).unwrap();
+        crate::conversations::init_schema(db).unwrap();
         super::super::init(db).unwrap();
         db.execute_batch("INSERT INTO conversations(id,title,created_at) VALUES(1,'caller','now'),(2,'topic','now');
             CREATE TABLE task_items(id TEXT,owner INTEGER,kind TEXT,data TEXT);

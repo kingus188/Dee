@@ -1,5 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { App } from "./ui/App.js";
+import { App } from "./app/App.js";
 import { applyAppearance, readAppearance } from "./settings/appearance.js";
 
 await Promise.all(Array.from(document.querySelectorAll<HTMLLinkElement>('link[as="style"]'), link => {

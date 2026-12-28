@@ -2,9 +2,9 @@ import type {
   LocalSkillDetail,
   LocalSkillImport,
   LocalSkillsSnapshot,
-} from "./local-skills-data.js";
+} from "./generated/local-skills-data.js";
 
-export type * from "./local-skills-data.js";
+export type * from "./generated/local-skills-data.js";
 
 export type LocalSkillsBridge = {
   version: 1;

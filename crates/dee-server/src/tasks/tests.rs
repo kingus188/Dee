@@ -209,7 +209,7 @@ fn checkpoint_survives_connection_loss_before_outer_finish() {
     let path = root.path().join("test.sqlite");
     let open = || {
         let db = Connection::open(&path).unwrap();
-        crate::chat::init(&db).unwrap();
+        crate::conversations::init(&db).unwrap();
         db
     };
     let db = open();

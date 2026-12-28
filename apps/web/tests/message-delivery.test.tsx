@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { act, useState } from "react";
 import type { ConversationView } from "@assistant/contracts";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 import { useConversation } from "../dist/chat/useConversation.js";

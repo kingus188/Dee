@@ -1,53 +1,7 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
-const THREAD: &str = "01234567-1234-4234-9234-0123456789ab";
-
-#[test]
-fn ipc_encodes_json_and_form_responses_as_data() {
-    let input = "O'Connor\n\"\\任务\"";
-    let DesktopEvent::Script(script) = reply(THREAD, Ok(input.into())) else {
-        panic!("missing script")
-    };
-    let args = script
-        .strip_prefix("window.__deeReply?.(...")
-        .unwrap()
-        .strip_suffix(')')
-        .unwrap();
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(args).unwrap(),
-        serde_json::json!([THREAD, true, input])
-    );
-}
-
-#[test]
-fn ipc_requires_local_root_and_private_main_frame_nonce() {
-    let root = Url::parse("http://127.0.0.1:3465/").unwrap();
-    let body = format!("token\n{THREAD}\nsnapshot\n");
-    assert!(request(&root, "http://127.0.0.1:3465/#chat", "token", &body).is_some());
-    assert!(request(&root, root.as_str(), "other", &body).is_none());
-    for url in [
-        "http://127.0.0.1:3465/api/data",
-        "http://127.0.0.1:3465/?file=1",
-        "http://127.0.0.1:3466/",
-        "https://example.test/",
-        "blob:http://127.0.0.1:3465/id",
-        "about:blank",
-    ] {
-        assert!(request(&root, url, "token", &body).is_none());
-    }
-    let remote = Url::parse("https://example.test/").unwrap();
-    assert!(!trusted(&remote, remote.as_str()));
-    assert!(
-        request(
-            &root,
-            root.as_str(),
-            "token",
-            "token\n');alert(1)//\nsnapshot\n"
-        )
-        .is_none()
-    );
-}
+pub(super) const THREAD: &str = "01234567-1234-4234-9234-0123456789ab";
 
 pub(super) fn fixture(dir: &Path) -> Shared {
     let binary = dir.join("fake");
@@ -68,7 +22,7 @@ pub(super) fn fixture(dir: &Path) -> Shared {
         }
     })
     .unwrap();
-    fs::write(dir.join("provider.cjs"), include_str!("provider.cjs")).unwrap();
+    fs::write(dir.join("provider.cjs"), include_str!("tests/provider.cjs")).unwrap();
     fs::write(&binary, r#"#!/bin/sh
 set -eu
 case "$*" in
@@ -113,7 +67,7 @@ esac
         omp: Some(binary.clone()),
         pi: Some(binary.clone()),
         acp: Some(binary),
-        live: protocol::Live::default(),
+        live: providers::Live::default(),
         store: Store::open(dir).unwrap(),
         run: None,
         choosing: false,
@@ -137,8 +91,7 @@ async fn settled(agent: &Shared, expected: &str) {
     assert_eq!(agent.lock().unwrap().store.active().status, expected);
 }
 
-#[path = "protocol_tests.rs"]
-mod protocol_tests;
+mod provider_tests;
 
 #[tokio::test]
 async fn original_thread_survives_restart_switch_and_failures() {

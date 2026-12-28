@@ -37,10 +37,10 @@
 ## 实现位置
 
 - [桌面文件服务](../crates/dee-desktop/src/agent/skills.rs)负责扫描、读取和导入。
-- [桌面桥](../crates/dee-desktop/src/agent/bridge.js)向本机页面提供技能接口，[原生命令](../crates/dee-desktop/src/agent/mod.rs)负责校验请求。
-- 页面及接线：[LocalSkillsPage.tsx](../apps/web/src/workspace/LocalSkillsPage.tsx)、[useLocalSkills.ts](../apps/web/src/workspace/useLocalSkills.ts)、[WorkspaceData.tsx](../apps/web/src/workspace/WorkspaceData.tsx)、[App.tsx](../apps/web/src/ui/App.tsx)、[WorkspaceNavigation.tsx](../apps/web/src/ui/WorkspaceNavigation.tsx)、[workspace.css](../apps/web/public/workspace.css)。
+- [桌面桥](../crates/dee-desktop/src/agent/bridge/bridge.js)向本机页面提供技能接口，[原生命令](../crates/dee-desktop/src/agent/bridge/mod.rs)负责校验请求。
+- 页面及接线：[LocalSkillsPage.tsx](../apps/web/src/workspace/LocalSkillsPage.tsx)、[useLocalSkills.ts](../apps/web/src/workspace/useLocalSkills.ts)、[WorkspaceData.tsx](../apps/web/src/workspace/WorkspaceData.tsx)、[App.tsx](../apps/web/src/app/App.tsx)、[WorkspaceNavigation.tsx](../apps/web/src/app/WorkspaceNavigation.tsx)、[workspace.css](../apps/web/public/workspace.css)。
 - 前端协议：[local-skills.ts](../packages/contracts/src/local-skills.ts)与[契约导出](../packages/contracts/src/index.ts)。桌面实现使用结构兼容类型，保持现有包依赖边界。
-- [桌面目录测试](../crates/dee-desktop/src/agent/skills/tests.rs)、[桌面桥测试](../crates/dee-desktop/src/agent/bridge.test.cjs)和[页面测试](../apps/web/tests/local-skills.test.tsx)覆盖本机技能操作。
+- [桌面目录测试](../crates/dee-desktop/src/agent/skills/tests.rs)、[桌面桥测试](../crates/dee-desktop/src/agent/bridge/bridge.test.cjs)和[页面测试](../apps/web/tests/local-skills.test.tsx)覆盖本机技能操作。
 
 ## 文件和调用边界
 

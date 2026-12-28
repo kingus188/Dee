@@ -1,23 +1,22 @@
 #![forbid(unsafe_code)]
 
-mod attachments;
+mod api;
+mod auth;
+mod bootstrap;
 mod business;
 mod channels;
-mod chat;
-mod codex;
+mod clock;
 mod config;
-mod execution;
+mod conversations;
 mod history;
 mod legacy;
 mod materials;
 mod notifications;
 mod peers;
 mod personal;
-mod search;
+mod runtime;
+mod state;
 mod tasks;
-mod transport;
-mod utility;
-mod wechat;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -25,9 +24,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let [command, rest @ ..] = args.as_slice()
         && command.starts_with("--teams-self-chat-")
     {
-        return channels::self_chat::cli(command, rest)
+        return channels::teams::self_chat::cli(command, rest)
             .await
             .map_err(|e| e as Box<dyn std::error::Error>);
     }
-    transport::serve().await
+    bootstrap::serve(&args).await
 }

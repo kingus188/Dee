@@ -4,7 +4,7 @@ const ID: &str = "abc012345678";
 
 fn fixture() -> Connection {
     let db = Connection::open_in_memory().unwrap();
-    crate::chat::init(&db).unwrap();
+    crate::conversations::init(&db).unwrap();
     db.execute_batch("INSERT INTO conversations(id,title,created_at) VALUES (1,'private','now'),(2,'other','now');
         INSERT INTO entries(id,conversation_id,kind,text,at) VALUES(1,1,'user','请修复 demo 中的计算错误',1);
         INSERT INTO submissions VALUES(1,1,'req','placed');").unwrap();

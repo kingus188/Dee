@@ -73,7 +73,7 @@ impl CopyDir {
         let run = root.path().join("investigations").join(ID);
         fs::create_dir_all(&run).unwrap();
         let db = Connection::open(root.path().join("dee.sqlite")).unwrap();
-        crate::chat::init(&db).unwrap();
+        crate::conversations::init(&db).unwrap();
         db.execute(
             "INSERT INTO conversations(id,title,created_at) VALUES(9,'example',?),(10,'other',?)",
             [CREATED, CREATED],

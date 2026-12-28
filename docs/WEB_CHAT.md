@@ -1,6 +1,6 @@
 # React Web 对话
 
-网页入口是 `apps/web/src/main.tsx`。`ui/App.tsx` 保留现有首页、导航与助手形象；`chat/ChatThread.tsx` 使用 Gina 的 UserMessageBubble、TurnCard、ResponseCard 结构，把用户消息、可折叠工具过程和回复分别呈现。`chat/Composer.tsx` 负责输入、中文 IME、附件与停止。任务和个人资料卡使用原有的纯数据构建函数，由 React 渲染。
+网页入口是 `apps/web/src/main.tsx`。`app/App.tsx` 保留现有首页、导航与助手形象；`chat/ChatThread.tsx` 使用 Gina 的 UserMessageBubble、TurnCard、ResponseCard 结构，把用户消息、可折叠工具过程和回复分别呈现。`chat/Composer.tsx` 负责输入、中文 IME、附件与停止。任务和个人资料卡使用原有的纯数据构建函数，由 React 渲染。
 
 本次参考本机 Gina 源码：
 
@@ -16,7 +16,7 @@
 
 ## 通信
 
-浏览器通过同源 `/api/socket` 建立 WebSocket；HTTPS 页面自动使用 WSS。握手沿用 Basic Auth 和 Origin 校验。JSON 请求使用共享协议类型 `packages/contracts/src/socket.ts`：
+浏览器通过同源 `/api/socket` 建立 WebSocket；HTTPS 页面自动使用 WSS。握手沿用 Basic Auth 和 Origin 校验。JSON 请求使用共享协议类型 `packages/contracts/src/generated/socket.ts`：
 
 ```json
 {"type":"request","id":"1","method":"POST","path":"/api/conversations/direct","body":{}}
@@ -24,7 +24,7 @@
 
 响应携带同一 `id`、HTTP 语义的 `status`，以及 `data` 或 `error`。订阅 `GET /api/conversations/:id/events` 后，同一连接推送 `event: "view"` 的完整会话快照。聊天、任务、记忆、技能和知识检索的 JSON 操作均使用这条连接。静态图片与 Markdown 下载继续使用 HTTP。
 
-`crates/dee-server/src/transport.rs` 处理 HTTP、WebSocket 和 SSE。两种请求共用 `chat.rs` 的 `App::request`，订阅通过 `event` 读取会话快照。
+`crates/dee-server/src/api/` 处理 HTTP、WebSocket 和 SSE。两种请求共用 `api/routes.rs` 的 `App::request`，订阅通过 `event` 读取会话快照。
 
 ## 断线和限制
 
@@ -36,8 +36,8 @@
 
 ## 相关代码
 
-- `apps/web/src/api/socket.ts` 和 `packages/contracts/src/socket.ts` 定义浏览器连接与消息格式。
-- `crates/dee-server/src/transport.rs` 和 `crates/dee-web` 分别提供服务端接口与可选网关。
+- `apps/web/src/api/socket.ts` 和 `packages/contracts/src/generated/socket.ts` 定义浏览器连接与消息格式。
+- `crates/dee-server/src/api/` 和 `crates/dee-web` 分别提供服务端接口与可选网关。
 - `apps/web/tests/socket.test.ts`、`crates/dee-server/tests/runtime/http/conversations.rs` 和 `crates/dee-web/tests/gateway.rs` 验证客户端、对话及代理协议。
 
 ## 对话样式调整（2026-10-13）

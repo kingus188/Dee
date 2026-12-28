@@ -16,7 +16,7 @@ import type {
   DesktopSessionRequest,
   DesktopSummaryDraft,
   DesktopSyncRequest,
-} from "./desktop-agent-data.js";
+} from "./generated/desktop-agent-data.js";
 
 export type {
   DesktopAgentKind,
@@ -41,7 +41,7 @@ export type {
   ConversationSyncMode,
   ConversationSyncState,
   DesktopAgentSnapshot,
-} from "./desktop-agent-data.js";
+} from "./generated/desktop-agent-data.js";
 
 export type DesktopAgentBridge = {
   platform?: string;

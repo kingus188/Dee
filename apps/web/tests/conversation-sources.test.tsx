@@ -3,9 +3,9 @@ import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
 import type { ConversationView } from "@assistant/contracts";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { ConversationSource } from "../dist/ui/ConversationSource.js";
-import { WorkspaceNavigation } from "../dist/ui/WorkspaceNavigation.js";
+import { WorkspaceNavigation } from "../dist/app/WorkspaceNavigation.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 

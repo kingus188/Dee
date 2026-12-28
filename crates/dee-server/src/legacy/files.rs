@@ -61,7 +61,8 @@ pub(super) fn user(content: &Value) -> Option<(String, Value)> {
     if input.is_empty() {
         return None;
     }
-    let (summaries, decoded) = crate::attachments::parse(&json!({"attachments":input})).ok()?;
+    let (summaries, decoded) =
+        crate::conversations::attachments::parse(&json!({"attachments":input})).ok()?;
     (decoded == files).then(|| {
         (
             text.to_owned(),

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { act } from "react";
 import type { ModelSettings as Settings, NotificationOverview } from "@assistant/contracts";
 import { ModelSettings } from "../dist/settings/ModelSettings.js";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 

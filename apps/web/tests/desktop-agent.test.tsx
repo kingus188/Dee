@@ -3,7 +3,7 @@ import type { TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { act } from "react";
 import type { DesktopAgentBridge, DesktopAgentSnapshot, DesktopAgentSelection } from "@assistant/contracts";
-import { App as DesktopAgent } from "../dist/ui/App.js";
+import { App as DesktopAgent } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount as mountDom } from "./dom.js";
 

@@ -1,7 +1,10 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
-use std::{io::Write, os::unix::fs::OpenOptionsExt};
+use std::{
+    io::{Read, Write},
+    os::unix::fs::OpenOptionsExt,
+};
 
 const LIMIT: u64 = 1024 * 1024;
 const SELECT: &str = "请选择不超过 1 MiB 的普通文件，不能是符号链接或隐藏文件";

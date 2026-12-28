@@ -71,7 +71,7 @@ async fn send(
     ))
 }
 
-async fn drain(app: &crate::chat::App, c: &Config, client: &reqwest::Client) -> Sql<()> {
+async fn drain(app: &crate::state::App, c: &Config, client: &reqwest::Client) -> Sql<()> {
     for _ in 0..20 {
         let claim = outbox::claim(&app.locked(), c, Utc::now().timestamp_millis())?;
         let Some(job) = claim else { break };
@@ -89,7 +89,7 @@ async fn drain(app: &crate::chat::App, c: &Config, client: &reqwest::Client) -> 
     Ok(())
 }
 
-pub async fn work(app: Arc<crate::chat::App>) {
+pub async fn work(app: Arc<crate::state::App>) {
     let c = Config::configured();
     if !c.enabled() {
         return;

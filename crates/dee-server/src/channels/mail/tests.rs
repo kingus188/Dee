@@ -404,3 +404,14 @@ fn saved_account_bootstraps_once_and_disconnect_requires_manual_login() {
     assert!(!should_run(&state, "/api/mail/refresh", file, ms()).unwrap());
     assert!(should_run(&state, "/api/mail/login-account", file, ms()).unwrap());
 }
+
+#[test]
+fn disconnected_mailbox_cannot_be_reactivated_by_account_file() {
+    let db = Connection::open_in_memory().unwrap();
+    db.execute_batch(
+        r#"CREATE TABLE outlook_state(id INTEGER,value TEXT);
+        INSERT INTO outlook_state VALUES(1,'{"settings":{"enabled":false}}');"#,
+    )
+    .unwrap();
+    assert_eq!(allowed(Some(&db), &json!({})).unwrap_err().0, 403);
+}

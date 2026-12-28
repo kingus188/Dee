@@ -18,8 +18,10 @@ macro_rules! modules {
             let mut index = HEADER.to_owned();
             $(
                 let name = stringify!($module).replace('_', "-");
-                index.push_str(&format!("export type * from \"./{name}.js\";\n"));
-                let file = concat!(stringify!($module), $($suffix,)? ".ts").replace('_', "-");
+                let suffix = concat!($($suffix,)? "");
+                let public_dir = if suffix.is_empty() { "generated/" } else { "" };
+                index.push_str(&format!("export type * from \"./{public_dir}{name}.js\";\n"));
+                let file = format!("generated/{name}{suffix}.ts");
                 files.push((file, HEADER.to_owned() + &$module::typescript()));
             )*
             files.push(("index.ts".into(), index));

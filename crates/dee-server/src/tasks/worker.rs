@@ -294,3 +294,42 @@ fn notify(db: &Connection, cid: i64, label: &str, run: &Value, summary: &str, no
     }
     Ok(())
 }
+
+impl crate::state::App {
+    pub(crate) async fn work_tasks(self: std::sync::Arc<Self>) {
+        let mut changes = self.changed.subscribe();
+        loop {
+            tokio::select! {
+                _ = changes.changed() => {},
+                _ = tokio::time::sleep(Duration::from_secs(1)) => {},
+            }
+            if let Err(message) = super::execution::reconcile(&self).await {
+                eprintln!("待办结果同步未确认：{message}");
+            }
+            if self.next_task().await.is_err() {
+                eprintln!("处理任务时本地存储操作失败");
+                tokio::time::sleep(Duration::from_secs(1)).await
+            }
+        }
+    }
+
+    async fn next_task(&self) -> Sql<()> {
+        let Some((run, prompt)) = claim(&self.locked())? else {
+            return Ok(());
+        };
+        self.notify();
+        let mut messages = vec![json!({"role":"user","content":prompt})];
+        let result = execute(
+            &self.db,
+            &self.changed,
+            &run,
+            &prompt,
+            self.models.model(),
+            self.turn(None, Some(&run), &mut messages),
+        )
+        .await;
+        let done = finish(&self.locked(), &run, result);
+        self.notify();
+        done
+    }
+}

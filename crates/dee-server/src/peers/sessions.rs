@@ -1,5 +1,8 @@
 use super::{device, param, text, uuid};
-use crate::chat::{Reply, error, failure, now};
+use crate::{
+    api::reply::{Reply, error, failure},
+    clock::now,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -417,7 +420,7 @@ mod tests {
 
     fn open(path: &std::path::Path) -> Connection {
         let db = Connection::open(path).unwrap();
-        crate::chat::init_schema(&db).unwrap();
+        crate::conversations::init_schema(&db).unwrap();
         crate::history::init(&db).unwrap();
         init(&db).unwrap();
         db

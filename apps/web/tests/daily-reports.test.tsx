@@ -4,7 +4,7 @@ import { act } from "react";
 import type { DailyReport } from "@assistant/contracts";
 import { DailyReports } from "../dist/daily-reports/DailyReports.js";
 import { ReportCalendar, shiftReportDate } from "../dist/daily-reports/ReportCalendar.js";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 import { replaceSource, sourceEditor } from "./lane-source.js";

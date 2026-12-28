@@ -80,13 +80,13 @@ impl Episode {
     pub fn expose(&self, db: &Connection) -> Sql<()> {
         db.execute(
             "UPDATE episodes SET last_exposed_at=? WHERE id=?",
-            params![crate::chat::now(), self.id],
+            params![crate::clock::now(), self.id],
         )?;
         Ok(())
     }
 
     pub fn insert(&self, db: &Connection) -> Sql<()> {
-        let now = crate::chat::now();
+        let now = crate::clock::now();
         db.execute("INSERT INTO episodes(id,source,label,channel,level,period_start,period_end,
             summary,open_items,created_at,last_used_at,source_revision,message_ids,source_time_verified)
             VALUES(?,?,?,'web',?,?,?,?,?,?9,?9,?10,?11,?12)",
@@ -189,7 +189,7 @@ pub(super) fn get(db: &Connection, id: &str) -> Sql<Option<Episode>> {
     Ok(Some(e))
 }
 
-// chat::turn writes this exact call while holding the connection lock. A direct
+// runtime::turn writes this exact call while holding the connection lock. A direct
 // tool invocation without that durable identity must not renew retention.
 pub(super) fn evidence(db: &Connection, e: &Episode, caller: i64, args: &Value) -> Sql<Value> {
     let mut out = json!({"kind":"explicit_read","status":"unverified"});
@@ -217,7 +217,7 @@ pub(super) fn evidence(db: &Connection, e: &Episode, caller: i64, args: &Value) 
     if task <= retired {
         return Ok(out);
     }
-    let now = crate::chat::now();
+    let now = crate::clock::now();
     let fresh = db.execute(
         "INSERT OR IGNORE INTO episode_reads VALUES(?,?,?,?,?,?)",
         params![e.id, e.revision, caller, task, call, now],

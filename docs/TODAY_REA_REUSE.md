@@ -74,8 +74,8 @@ TodayPage、ActivityPage 持续挂载，以 active 控制数据读取。离开�
 | [apps/web/src/today/model.ts](../apps/web/src/today/model.ts) | failed 筛选与共享匹配谓词，保留阶段语义 |
 | [apps/web/src/today/ActivityPage.tsx](../apps/web/src/today/ActivityPage.tsx) | 筛选和计数使用共享谓词 |
 | [apps/web/public/today.css](../apps/web/public/today.css) | 失败提示的局部样式 |
-| [apps/web/src/ui/navigation.ts](../apps/web/src/ui/navigation.ts) | taskId 路由编解码和输入校验 |
-| [apps/web/src/ui/App.tsx](../apps/web/src/ui/App.tsx) | taskId 传递与 Today/Activity 保留挂载 |
+| [apps/web/src/app/navigation.ts](../apps/web/src/app/navigation.ts) | taskId 路由编解码和输入校验 |
+| [apps/web/src/app/App.tsx](../apps/web/src/app/App.tsx) | taskId 传递与 Today/Activity 保留挂载 |
 | [apps/web/src/daylight/DaylightPage.tsx](../apps/web/src/daylight/DaylightPage.tsx) | 按目标选项目、打开任务、保护编辑草稿与失效提示 |
 | [apps/web/tests/today.test.tsx](../apps/web/tests/today.test.tsx) | 任务回调、失败优先、截断计数、失败筛选及仅失败场景 |
 | [apps/web/tests/navigation.test.tsx](../apps/web/tests/navigation.test.tsx) | 不透明任务 ID 编解码与异常路由回退 |

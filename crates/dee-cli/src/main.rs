@@ -107,10 +107,10 @@ fn dispatch() -> Result<ExitCode, String> {
         }
         "test" => {
             step(&mut cargo(&["test", "--locked", "--workspace"]))?;
-            step(
-                Command::new("node")
-                    .args(["--test", "crates/dee-desktop/src/agent/bridge.test.cjs"]),
-            )?;
+            step(Command::new("node").args([
+                "--test",
+                "crates/dee-desktop/src/agent/bridge/bridge.test.cjs",
+            ]))?;
             let mut web = pnpm(&["--filter", "@assistant/web", "run", "test"]);
             web.env("NODE_ENV", "test");
             web

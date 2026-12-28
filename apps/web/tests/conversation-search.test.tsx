@@ -4,7 +4,7 @@ import { act } from "react";
 import { ConversationSearch } from "../dist/ui/ConversationSearch.js";
 import { SearchMessage } from "../dist/ui/SearchMessage.js";
 import { apiClient } from "../dist/api/socket.js";
-import { readWorkspaceRoute, workspaceHash } from "../dist/ui/navigation.js";
+import { readWorkspaceRoute, workspaceHash } from "../dist/app/navigation.js";
 import { mount } from "./dom.js";
 
 const hit = (text: string) => ({ conversation: { id: 7, title: "Project", createdAt: "2026-01-01" }, entryId: 2, messageId: "2", role: "user", snippet: text, href: "#chat/7/2" });

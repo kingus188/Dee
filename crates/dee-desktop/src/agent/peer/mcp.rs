@@ -1,5 +1,6 @@
 //! One private Unix socket per interactive turn. The model never receives PEER_TOKEN.
 use super::*;
+use std::io::Read;
 use std::{
     io::{BufRead, Write},
     os::unix::net::UnixStream,

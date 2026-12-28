@@ -1,5 +1,5 @@
 use super::*;
-use crate::chat::{Reply, error};
+use crate::api::reply::{Reply, error};
 use sha2::{Digest, Sha256};
 
 impl Business {

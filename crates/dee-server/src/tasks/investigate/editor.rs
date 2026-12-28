@@ -199,7 +199,14 @@ pub(super) async fn edit(
         let decision = match string(&meta["agent"]) {
             "codex" => {
                 let m = model.ok_or("未配置 Codex")?;
-                crate::codex::generate(&m.model, &m.base_url, &m.api_key, &messages, &tools).await?
+                crate::runtime::codex::generate(
+                    &m.model,
+                    &m.base_url,
+                    &m.api_key,
+                    &messages,
+                    &tools,
+                )
+                .await?
             }
             "claude" => claude(&messages, &tools).await?,
             _ => return Err(INVALID.into()),

@@ -4,7 +4,7 @@ import { act, useState } from "react";
 import type { ConversationView } from "@assistant/contracts";
 import { Composer } from "../dist/chat/Composer.js";
 import { ConversationHistory } from "../dist/ui/ConversationHistory.js";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 

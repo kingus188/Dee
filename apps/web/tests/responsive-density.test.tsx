@@ -72,7 +72,7 @@ test("密度使用有上下限的宽高规则，移动断点与交互一致，�
   const [shell, chat, app, html] = await Promise.all([
     readFile(new URL("../public/workspace.css", import.meta.url), "utf8"),
     readFile(new URL("../public/chat.css", import.meta.url), "utf8"),
-    readFile(new URL("../src/ui/App.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../src/app/App.tsx", import.meta.url), "utf8"),
     readFile(new URL("../public/index.html", import.meta.url), "utf8"),
   ]);
   assert.match(shell, /--rail-width: clamp\(56px, 4\.7vw, 64px\)/);

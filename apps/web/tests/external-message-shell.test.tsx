@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 import { act, useState } from "react";
 import type { ConversationView } from "@assistant/contracts";
 import { ExternalConversationPanel } from "../dist/ui/ExternalConversationPanel.js";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 

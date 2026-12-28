@@ -15,6 +15,10 @@ fn main() -> io::Result<ExitCode> {
         }
     };
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/contracts/src");
+    let generated = dir.join("generated");
+    if !check {
+        fs::create_dir_all(&generated)?;
+    }
     let files = dee_protocol::typescript();
     let mut drift = false;
     for (name, source) in &files {
@@ -36,14 +40,21 @@ fn main() -> io::Result<ExitCode> {
     }
 
     // Flag stale generated modules after renames, without deleting user files.
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.extension().is_some_and(|ext| ext == "ts")
-            && !files.iter().any(|(name, _)| path.ends_with(name))
-            && fs::read_to_string(&path)?.starts_with(dee_protocol::HEADER)
-        {
-            eprintln!("Obsolete generated module: {}", path.display());
-            drift = true;
+    for folder in [&dir, &generated] {
+        let entries = match fs::read_dir(folder) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound && check => continue,
+            Err(e) => return Err(e),
+        };
+        for entry in entries {
+            let path = entry?.path();
+            if path.extension().is_some_and(|ext| ext == "ts")
+                && !files.iter().any(|(name, _)| path == dir.join(name))
+                && fs::read_to_string(&path)?.starts_with(dee_protocol::HEADER)
+            {
+                eprintln!("Obsolete generated module: {}", path.display());
+                drift = true;
+            }
         }
     }
     if drift {

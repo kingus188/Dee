@@ -217,7 +217,7 @@ impl Message {
 }
 
 // Count raw rows before filtering, so hidden entries cannot cause unbounded scans.
-// Only accept the two plain-text shapes written by chat::add and the importer.
+// Only accept the two plain-text shapes written by conversations::add and the importer.
 fn page(
     db: &Connection,
     c: &Conversation,

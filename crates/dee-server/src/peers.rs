@@ -1,5 +1,9 @@
 //! Authenticated device RPC. Device IDs route jobs within one paired owner's account.
-use crate::chat::{App, Reply, error, now};
+use crate::{
+    api::reply::{Reply, error},
+    clock::now,
+    state::App,
+};
 use chrono::Utc;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};

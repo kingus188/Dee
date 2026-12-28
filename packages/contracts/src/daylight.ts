@@ -6,7 +6,7 @@ import type {
   DaylightTask,
   DaylightTaskPatch,
   LegacyTodo,
-} from "./daylight-data.js";
+} from "./generated/daylight-data.js";
 
 export type {
   DaylightStatus,
@@ -17,7 +17,7 @@ export type {
   DaylightTask,
   DaylightSnapshot,
   DaylightTaskPatch,
-} from "./daylight-data.js";
+} from "./generated/daylight-data.js";
 
 /** Async port; replay callbacks use the supplied transaction-bound port. */
 export interface DaylightPort {

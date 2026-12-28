@@ -4,7 +4,7 @@ const OTHER: &str = "desktop-b579c4f0-5832-41fc-b524-e3a11a919680";
 const TASK: &str = "58b034a4-6b68-413a-8383-d64d483ef80b";
 fn setup() -> Connection {
     let db = Connection::open_in_memory().unwrap();
-    crate::chat::init(&db).unwrap();
+    crate::conversations::init(&db).unwrap();
     db.execute_batch(
         "INSERT INTO conversations(id,title,created_at) VALUES(1,'private','now');
         INSERT INTO entries(id,conversation_id,kind,text,at) VALUES(1,1,'user','ask device',1);

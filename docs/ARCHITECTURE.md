@@ -2,6 +2,8 @@
 
 `crates/dee-server` 是唯一的 API 服务。它通过 HTTP、WebSocket 和 SSE 向网页和桌面客户端提供接口，也可以直接提供构建后的网页。需要独立静态资源服务或反向代理时，启动 `dee-web`。
 
+各模块职责、文件迁移对照和验收范围见[目录与模块重组方案](MODULE_PLAN.md)。
+
 | 目录 | 职责 |
 | --- | --- |
 | `crates/dee-server` | 鉴权、会话、原生 Codex 调用、任务调度、通知、数据存储及 Teams、邮件、微信集成 |
@@ -38,7 +40,7 @@ cargo dee test
 
 运行 `cargo dee --help` 查看命令。根目录的 pnpm 脚本转发到同一入口。
 
-- 修改 `crates/dee-protocol/src` 中的数据结构后执行 `cargo dee protocol`，将生成结果与 Rust 定义一起提交。`cargo dee protocol --check` 检查类型是否与源码一致。浏览器方法接口保留在 TypeScript 中。
+- 修改 `crates/dee-protocol/src` 中的数据结构后执行 `cargo dee protocol`，将生成结果与 Rust 定义一起提交。`cargo dee protocol --check` 检查类型是否与源码一致。生成类型位于 `packages/contracts/src/generated/`，手写方法接口和公共入口 `index.ts` 位于上一级目录。
 - `cargo dee backup verify <目录>` 调用 `dee-backup` 校验备份。`cargo dee wechat --config <文件> status` 检查微信桥状态。
 - `cargo build --locked -p dee-server` 单独构建后端。运行 `target/debug/dee-server` 或 `pnpm run start:api` 启动。网页资源可通过 `DEE_WEB_DIST` 指定。
 - `pnpm start` 先构建网页再启动 API。`pnpm run dev` 在进程退出后自动重启，修改源码后需重新构建。
@@ -47,7 +49,9 @@ cargo dee test
 
 ## 代码与数据边界
 
-Rust 工作区由根目录 `Cargo.toml` 声明。`dee-server/src/transport.rs` 处理鉴权、HTTP 和 WebSocket。服务端的 `chat.rs` 分派请求并管理会话快照，`tasks` 处理任务与恢复，`channels` 处理 Microsoft Graph 集成，`wechat` 处理微信消息。模型凭据和通道账号只在服务端使用。
+Rust 工作区由根目录 `Cargo.toml` 声明。服务端从 [bootstrap.rs](../crates/dee-server/src/bootstrap.rs) 装配数据库、共享状态和后台任务。`auth.rs` 校验凭据，`api/` 处理 HTTP、WebSocket 和 SSE。两种请求共用 [routes.rs](../crates/dee-server/src/api/routes.rs) 分发。`conversations/` 管理消息提交和快照，`runtime/` 负责聊天队列、模型调用和工具授权，`tasks/` 负责任务执行、恢复及回写。`channels/` 下的 `graph/`、`teams/`、`mail/` 和 `wechat/` 分别维护 Microsoft Graph 接入、Teams、邮件和微信。
+
+桌面端的 `shell/` 管理窗口、菜单和 WebView 事件。`agent/bridge/` 校验页面来源和请求，`agent/actions.rs` 分发操作，`agent/providers/` 处理模型协议，`agent/peer/` 管理设备协作。网页由 `apps/web/src/app/` 装配页面与导航，通用控件放在 `ui/`。
 
 会话保存在 `DATA_DIR/dee.sqlite`。待办、笔记与日报使用 `DATABASE_URL` 选择 PostgreSQL 或本地 SQLite。旧数据通过显式导入命令迁移，操作前先阅读[旧版数据说明](RUST.md#旧版数据)。
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { act } from "react";
 import type { DaylightSnapshot, PersonalData, WorkspaceActivities, WorkspaceMail, TeamsTriageOverview } from "@assistant/contracts";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { localDate } from "../dist/daylight/domain/todo.js";
 import { mount } from "./dom.js";

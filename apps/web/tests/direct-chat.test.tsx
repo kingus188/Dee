@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import type { ConversationView, Management } from "@assistant/contracts";
 import { Composer } from "../dist/chat/Composer.js";
 import { ChatThread } from "../dist/chat/ChatThread.js";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { CardPanel } from "../dist/tasks/CardPanel.js";
 import { Card } from "../dist/tasks/CardPanel.js";
 import { toolActivities } from "../dist/chat/activities.js";

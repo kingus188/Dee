@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 
 mod calendar;
+pub(crate) mod execution;
 mod goals;
 mod investigate;
 mod model;
@@ -13,7 +14,9 @@ pub use goals::{goal_step, goal_tools};
 pub(crate) use investigate::confirmation;
 pub use model::{tool, tools};
 pub(crate) use views::management;
-pub use worker::{cancel_all, claim, execute, finish};
+pub use worker::cancel_all;
+#[cfg(test)]
+pub(crate) use worker::{claim, execute, finish};
 
 pub fn goal_owner(db: &Connection, run: &str) -> Result<i64, String> {
     db.query_row("SELECT i.owner FROM task_runs r JOIN task_items i ON i.id=r.task JOIN conversations c ON c.id=i.owner

@@ -5,7 +5,7 @@ import type { ConversationView } from "@assistant/contracts";
 import { useConversation } from "../dist/chat/useConversation.js";
 import { apiClient } from "../dist/api/socket.js";
 import { ConversationHistory } from "../dist/ui/ConversationHistory.js";
-import { readWorkspaceRoute, workspaceHash } from "../dist/ui/navigation.js";
+import { readWorkspaceRoute, workspaceHash } from "../dist/app/navigation.js";
 import { historyGroups, historyTime } from "../dist/ui/history-groups.js";
 import { mount } from "./dom.js";
 

@@ -2,7 +2,7 @@ use super::*;
 
 fn fixture() -> Connection {
     let db = Connection::open_in_memory().unwrap();
-    crate::chat::init_schema(&db).unwrap();
+    crate::conversations::init_schema(&db).unwrap();
     init(&db).unwrap();
     db.execute_batch(r#"
         INSERT INTO conversations(id,title,created_at,channel) VALUES

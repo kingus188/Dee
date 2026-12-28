@@ -95,7 +95,7 @@ fn web_only_and_nested_fork_prefixes() {
         )
         .unwrap()
     );
-    let child = crate::chat::view(&db, 60).unwrap();
+    let child = crate::conversations::view(&db, 60).unwrap();
     let entries = child["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 2);
     assert_eq!(entries[0]["text"], "> 引用原文\n请检查");
@@ -108,12 +108,12 @@ fn web_only_and_nested_fork_prefixes() {
         format!("/api/conversations/60/images/{eid}/0")
     );
     assert_eq!(
-        crate::chat::image(&db, 60, eid, 0).unwrap()["mimeType"],
+        crate::conversations::image(&db, 60, eid, 0).unwrap()["mimeType"],
         "image/png"
     );
-    assert!(crate::chat::image(&db, 2, eid, 0).is_none());
+    assert!(crate::conversations::image(&db, 2, eid, 0).is_none());
     assert_eq!(
-        crate::chat::view(&db, 61).unwrap()["entries"]
+        crate::conversations::view(&db, 61).unwrap()["entries"]
             .as_array()
             .unwrap()
             .len(),
@@ -226,7 +226,7 @@ fn task_archive_is_visible_and_never_queued() {
     }
     let db = target();
     import(&db, dir.path()).unwrap();
-    crate::chat::init(&db).unwrap();
+    crate::conversations::init(&db).unwrap();
     import(&db, dir.path()).unwrap();
     assert!(crate::tasks::claim(&db).unwrap().is_none());
     assert!(exists(&db,"SELECT 1 WHERE (SELECT count(*) FROM task_items)=3 AND (SELECT count(*) FROM task_runs)=2

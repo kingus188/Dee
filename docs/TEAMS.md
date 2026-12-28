@@ -56,11 +56,11 @@
 
 ## 实现位置
 
-Rust 服务的 Teams 代码位于 `crates/dee-server/src/channels`。
+Rust 服务的 Teams 代码位于 `crates/dee-server/src/channels/teams`。
 
-- `channels.rs`（上一级目录）管理委托登录和 Graph 请求，`teams.rs` 校验分页地址和来源权限。
-- `teams_tools.rs` 处理会话、频道、文件查询和受限下载，`triage/media.rs` 读取归档截图。
-- `teams_actions.rs` 和 `delivery` 处理回复操作及回执。
+- `../graph/mod.rs`管理委托登录和 Graph 请求，`messages.rs` 校验分页地址和来源权限。
+- `tools.rs` 处理会话、频道、文件查询和受限下载，`triage/media.rs` 读取归档截图。
+- `actions.rs` 和 `delivery` 处理回复操作及回执。
 - `self_chat.rs` 负责可选的自聊服务、测试和恢复命令。参见[自聊操作说明](../scripts/teams-self-chat-test.md)。
 
 ## 本次本地验证（2026-11-05）

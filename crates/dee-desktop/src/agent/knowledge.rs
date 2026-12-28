@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn bridge_extension_preserves_peer_and_skills_exports() {
-        let source = bridge(include_str!("bridge.js")).unwrap();
+        let source = bridge(include_str!("bridge/bridge.js")).unwrap();
         assert_eq!(source.matches("localSkills").count(), 1);
         assert_eq!(source.matches("peerSessions: async").count(), 1);
         assert!(source.contains("async chooseKnowledgeDirectory()"));

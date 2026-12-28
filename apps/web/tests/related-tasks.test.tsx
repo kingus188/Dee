@@ -4,7 +4,7 @@ import { act } from "react";
 import type { ConversationView, DaylightSnapshot, Management, ViewEntry } from "@assistant/contracts";
 import { relatedTaskIds, relatedTaskCards } from "../dist/tasks/related.js";
 import { CardPanel } from "../dist/tasks/CardPanel.js";
-import { App } from "../dist/ui/App.js";
+import { App } from "../dist/app/App.js";
 import { apiClient } from "../dist/api/socket.js";
 import { mount } from "./dom.js";
 

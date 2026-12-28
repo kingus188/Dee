@@ -521,7 +521,7 @@ mod tests {
 
     pub(super) fn target() -> Connection {
         let db = Connection::open_in_memory().unwrap();
-        crate::chat::init_schema(&db).unwrap();
+        crate::conversations::init_schema(&db).unwrap();
         db
     }
 

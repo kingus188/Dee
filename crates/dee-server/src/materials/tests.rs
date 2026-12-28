@@ -29,7 +29,7 @@ fn input() -> Value {
 }
 fn open(root: &Path) -> Connection {
     let db = Connection::open(root.join("dee.sqlite")).unwrap();
-    crate::chat::init_schema(&db).unwrap();
+    crate::conversations::init_schema(&db).unwrap();
     init(&db).unwrap();
     db.execute_batch("INSERT OR IGNORE INTO conversations(id,title,created_at) VALUES(1,'a','now'),(2,'b','now');").unwrap();
     db
